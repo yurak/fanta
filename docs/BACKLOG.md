@@ -5,25 +5,11 @@
 ## Prioritized (has a plan)
 
 1. **Platform Upgrade** — see [RUBY_RAILS_UPGRADE_PLAN.md](RUBY_RAILS_UPGRADE_PLAN.md)
-   Rails 8.0.5 → 8.1.4, Ruby 3.2.2 → 3.4.x, Node 20.10 → 24, Ubuntu 22.04 → 24.04. The first three
-   are already or almost out of support: Ruby 3.2 ended 2026-04-01, Node 20 ended 2026-04-30, and
-   Rails 8.0 loses security support 2026-11-07. Rails ships first and alone — it is repo-only and
-   8.1 asks merely for Ruby >= 3.2 on Rack 2. Then Ruby, then Node, then the OS last, by replacing
-   the instance rather than upgrading it in place: the box holds only 125 M of real state, and its
-   16 G disk has 3.1 G free, which is no place to attempt a release upgrade. ~5–7 days in total.
-
-   **Passenger 6.0.18 → 6.2.2** belongs here too, and it is the cheapest item on the list. Both boxes
-   run the apt package from Phusion's own repo (`libnginx-mod-http-passenger`), 6.2.2 is already the
-   apt candidate, and the nginx module is Ruby-agnostic — so it is `apt install` + `nginx -t` +
-   reload, no rebuild and no Ruby coupling. Passenger logs the nag itself on every start
-   (`SecurityUpdateChecker`, six CVE blocks in `/var/log/nginx/error.log`). Read the list before
-   panicking, though: most of those CVEs are in the nginx engine bundled with **Passenger
-   Standalone**, which we do not run (we use the module under Ubuntu's nginx 1.18), and
-   CVE-2025-26803 only affects 6.0.21–6.0.25, which 6.0.18 predates. What does reach us is
-   CVE-2023-38545 (libcurl, and only with a SOCKS5 proxy configured, which we have not) and the
-   6.2.2 symlink race in instance directories. So: worth doing, not an emergency. Do it on its own,
-   *after* the Ruby cutover — a reload that changes Passenger respawns the app pool, and mixing it
-   into the Ruby window leaves two suspects for one symptom.
+   Rails 8.1.4 and Ruby 3.4.13 are live on production (2026-11-24), and Passenger is on 6.2.2
+   (2026-11-28). What is left is Node 20.10 → 24 and Ubuntu 22.04 → 24.04; Node 20 went out of
+   support 2026-04-30. Do Node first and the OS last, by replacing the instance rather than
+   upgrading it in place: the box holds only 125 M of real state, and its 16 G disk has 3.0 G free,
+   which is no place to attempt a release upgrade.
 
 2. **Viewport Migration** (mobile-first)
    8 stages, not started. Scope: legacy haml on the `application` layout (React pages are already device-width).
@@ -107,6 +93,38 @@ lower-risk early wins; the write-critical/real-time ones (lineup, auction) booke
   deliberately shared by Euro, Nations League, World Cup and Africa Cup — the same squad is reused
   across them, and the `nat2`/`nat4` tails come from one manager playing a tournament in several
   leagues, not from a collision bug. `cl` is likewise shared by Champions League and Club World Cup.
+
+- **Participation fees through Monobank acquiring** — today money never touches the app. The fees
+  page (`app/views/welcome/fees.html.haml`) quotes 600 ₴ per Mantra league and 500 ₴ for the second
+  tier, and that is the whole of it: there is no balance, no transaction and no `paid` flag anywhere
+  in the schema. (The one `fee` column is `club_transfers.fee`, a Transfermarkt string like
+  "€5.00m" — unrelated.) What records a paying manager is `joins.status`: `AuctionBidsController`
+  moves the join `initial → pending` when he bids, and an admin then flips it to `approved` by hand
+  in `Manage::JoinsController#approve`, after checking the transfer in his own banking app. So this
+  is not "add a payment button" — it is giving the app the ledger it has never had. Three parts, in
+  this order:
+  1. **The ledger.** A row per movement (charge, payment, refund, discount, bonus) with the balance
+     *derived* from them — never a mutable `users.balance` column, or the first webhook that fails
+     halfway desynchronises the two with no way to tell which side is right. A join counts as paid
+     when its charge is covered, so the money model hangs off `Join`, not off `User` alone (a user
+     plays several leagues per season, and `Join` is already scoped per tournament per season).
+  2. **Acquiring.** Monobank's merchant API (`api.monobank.ua/api/merchant/invoice/create`) plus its
+     webhook. The traps are the ordinary ones and every one of them is ours to get right: verify the
+     `X-Sign` header against the key from the pubkey endpoint, because an unverified webhook is an
+     open "mark me paid" endpoint; make it idempotent, because Monobank retries and a double credit
+     is real money; and poll invoice status as well, because a webhook that never arrives must not
+     leave a paying manager unapproved. The token goes in credentials — see what the AppSignal key
+     cost us by sitting in a tracked file.
+  3. **Discounts.** The fees page already promises three, and they stack: −50 % for a newcomer who
+     has not played a full season, −50 ₴ for each friend brought in who paid for at least one
+     league, −50 ₴ for each additional league. None of it is modelled — there is no referral column
+     on `users` at all — so the invite link, how a referral is attributed and in what order the
+     three combine all have to be decided before a price can even be computed. Expect this part,
+     not the acquiring, to take the longest.
+
+  `Manage::JoinsController#approve` then becomes automatic once a join is covered, with the manual
+  button kept for cash and for the cases that always turn up. Note the fees page is also the one
+  that falls over on a missing tournament logo, so it is already load-bearing.
 
 - **Player statuses** (injury / suspension / doubtful) shown when setting a lineup.
 - **Break a tied auction bid by league position** — on the intermediate auctions (everything after

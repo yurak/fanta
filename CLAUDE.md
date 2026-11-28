@@ -251,3 +251,38 @@ append it to this list so future sessions don't rediscover it. Keep entries shor
   Capistrano writes into every release directory. The SHA is the one to trust — nothing maintains it
   by hand. Both feed Rollbar (`code_version`) and the manage sidebar; `REVISION` is gitignored and
   absent outside a deployed release, so expect nil locally and in CI.
+- nginx reads `load_module` ONLY when the master starts, so upgrading the Passenger apt package is
+  two separable events: `apt install` swaps the `.so` on disk and the package's postinst fires
+  `dpkg-trigger nginx-reload` → `invoke-rc.d nginx reload`, which is a SIGHUP and keeps the OLD
+  module in memory, and only `systemctl restart nginx` actually loads the new one. That makes the
+  install itself zero-impact and the restart a separate, deliberate step. Do NOT verify with
+  `passenger-status` — it reports the version of the agent binary it just launched off disk, so it
+  announces the new version while every request is still served by the old module. The only honest
+  proof is `sudo grep passenger /proc/$(cat /run/nginx.pid)/maps`: a stale master still maps the
+  replaced file and the kernel marks it `(deleted)`. Expect unrelated `(deleted)` lines there too
+  (`libexpat`, `libtiff` from older apt runs, and `/dev/zero`, which is just shared memory), so
+  filter to the passenger line rather than counting matches.
+- Changing the Ruby version is NOT repo-only: `passenger_ruby` is set twice in nginx
+  (`/etc/nginx/conf.d/mod-http-passenger.conf` and `/etc/nginx/sites-enabled/fanta.conf`) and must
+  be repointed at the new RVM wrapper in the same window as the deploy. On 2026-11-24 the deploy
+  switched the Gemfile to 3.4.13 while both files still pointed at the 3.2.2 wrapper; Passenger
+  spawned the app on the old Ruby, Bundler killed it with `Bundler::RubyVersionMismatch`, and users
+  got 197 HTTP 500s over six minutes (11:39:51–11:45:58) until the config was fixed. Nothing in the
+  deploy fails — the release goes green and the breakage only shows in `/var/log/nginx/error.log`
+  as `Could not spawn process`.
+- Phusion's apt repo uses the `signed-by` keyring layout
+  (`deb [signed-by=/usr/share/keyrings/phusionpassenger.gpg] ... jammy main`) and has NO entry in
+  `/etc/apt/trusted.gpg.d/`. Phusion rotates that key, so a box reverted to the old `apt-key` /
+  `trusted.gpg.d` style fails with `NO_PUBKEY` on the next `apt update`; re-fetch the key into
+  `/usr/share/keyrings/` rather than reaching for `apt-key`, which is deprecated and would put the
+  box back in the broken shape. Keep the four packages (`libnginx-mod-http-passenger`, `passenger`,
+  `passenger-dev`, `passenger-doc`) on `apt-mark hold` between deliberate upgrades.
+- RestClient follows 301, 302 and 307 by itself but NOT 308 — it raises
+  `RestClient::PermanentRedirect` instead — and FotMob answers the bare
+  `/leagues/<source_id>/table` with exactly a 308 to the slugged `/leagues/<id>/table/laliga`, as a
+  RELATIVE `Location`, so resolve it with `URI.join` against the url just requested.
+  `Standings::FotmobParser#fetch` does this. The failure mode is silent by design: both the fetch
+  and the parse are rescued into `Rails.logger.warn`, so `standings:refresh` keeps reporting
+  "0 rows" and every league table on the site simply stops moving. League tables froze from
+  2026-11-08 to 2026-11-28 this way. When standings look stale, check `Standing.maximum(:updated_at)`
+  per tournament before suspecting the cron.
