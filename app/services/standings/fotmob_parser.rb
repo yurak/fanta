@@ -4,6 +4,7 @@ module Standings
     USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 ' \
                  '(KHTML, like Gecko) Chrome/124.0 Safari/537.36'.freeze
     REQUEST_TIMEOUT = 25
+    MAX_REDIRECTS = 3
 
     attr_reader :tournament
 
@@ -66,11 +67,20 @@ module Standings
     end
 
     def html
-      RestClient::Request.execute(method: :get, url: "#{LEAGUE_URL}/#{tournament.source_id}/table",
-                                  headers: { user_agent: USER_AGENT }, timeout: REQUEST_TIMEOUT)
+      fetch("#{LEAGUE_URL}/#{tournament.source_id}/table")
     rescue RestClient::Exception, SocketError, OpenSSL::SSL::SSLError => e
       Rails.logger.warn("[standings] FotMob fetch failed for tournament #{tournament.id}: #{e.class}")
       ''
+    end
+
+    def fetch(url, redirects_left = MAX_REDIRECTS)
+      RestClient::Request.execute(method: :get, url: url, headers: { user_agent: USER_AGENT },
+                                  timeout: REQUEST_TIMEOUT)
+    rescue RestClient::PermanentRedirect => e
+      location = e.response&.headers&.dig(:location)
+      raise if location.blank? || redirects_left.zero?
+
+      fetch(URI.join(url, location).to_s, redirects_left - 1)
     end
   end
 end
