@@ -416,7 +416,8 @@ search position, none of which come back with the image.
 
 An app is also an easier target than a site: it sits in a searchable catalogue under a named
 publisher. And this product takes money — there is a fees page (`app/views/welcome/fees.html.haml`)
-and a `feature/monobank-payments` branch — which removes most non-commercial arguments.
+and card payments through Monobank are on the backlog — which removes most non-commercial
+arguments.
 
 ### Options
 
