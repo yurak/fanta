@@ -362,3 +362,13 @@ append it to this list so future sessions don't rediscover it. Keep entries shor
   Report the schema with `rails db:version`, not a `rails runner` one-liner: the nested quoting
   does not survive the ssh + heredoc trip, and `connection.migration_context` was removed in
   Rails 8.1.
+- A Loki `unwrap` range aggregation MUST carry its own `by (...)` (or sit inside `avg()`/`sum()`):
+  `| logfmt` promotes EVERY field of a lograge line to a label (`path`, `user_id`, `allocations`,
+  `status`, `db`, `view`...), so `quantile_over_time(0.95, ... | unwrap duration [5m])` groups by all
+  of them and dies on `maximum number of series (500) reached`. The limit is per query, so one broken
+  target blanks only its own panel and the rest of the dashboard looks fine — that is how the Spread
+  panel of `config/grafana/slow_requests.json` shipped empty. Validate a dashboard by POSTing each
+  target to `/api/ds/query` before importing it, not by eyeballing the result. Reading Loki needs a
+  Grafana SERVICE ACCOUNT token (`~/.config/grafana/sa_token`, stack `jadechimney1698.grafana.net`,
+  datasource uid `grafanacloud-logs`), which also covers `/api/dashboards/db`; the Cloud Portal
+  access-policy token in `/etc/default/alloy` is `logs:write` only and answers `401 invalid scope`.
