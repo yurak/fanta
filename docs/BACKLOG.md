@@ -66,6 +66,22 @@ lower-risk early wins; the write-critical/real-time ones (lineup, auction) booke
     paginates arrays; preload `club_transfers` before slicing to avoid N+1); move to a SQL scope only if
     the full-list perf becomes a problem. ~0.5–1 day.
 
+11. **Monitoring: put something back in place** — see [MONITORING.md](MONITORING.md)
+    Not started, and cheap enough to come before most of the list above — stages 1–2 are a dashboard
+    and 16 `curl` calls, at no cost. Nothing currently observes the app except log shipping: Rollbar
+    answers every report with `429 "This account has been deactivated"`, AppSignal is `active: false`
+    everywhere, and there is no cron, front-end or uptime monitoring at all. The audit found the gaps
+    are not in error tracking — prod raises a handful of exceptions a day and 474 5xx in 14 days, 472
+    of them one reboot — but in the two categories a server-side exception tracker structurally cannot
+    see: silent job failures (the 20-day standings freeze, which exited 0 every run) and client-side
+    failures (the blank-React-page incident, served as HTTP 200 throughout). Plan, cheapest first:
+    (1) a Grafana latency dashboard — the data is already in Loki, lograge logfmt carries `duration`,
+    so this is zero code; (2) Healthchecks.io check-ins for the 16 cron entries, free tier covers 20;
+    (3) Sentry Developer, front end first — it is the only option on the list that sees browser
+    errors; (4) remove the Rollbar and AppSignal gems once replaced. Total $0/mo. Note for sizing: at
+    6.6M requests/month, full Sentry tracing does not fit the 5M-span quota on *any* plan, so tracing
+    must go through `traces_sampler` — 100% on known-slow endpoints, 1–2% background.
+
 ## No detailed plan yet
 
 - **AppSignal: regain the account, or drop the gem** — nobody here can open the dashboard; it was
@@ -74,8 +90,10 @@ lower-risk early wins; the write-critical/real-time ones (lineup, auction) booke
   (`config/appsignal.yml`, `active: false`), because the key we hold is not merely unread but
   *rejected*: production logged `API token for push api cannot be authorized` 1484 times in half a
   day — once every 30 seconds — into `log/appsignal.log`, on a disk that is 81% full. So nothing has
-  been delivered for a long time and the only thing the gem was still producing was noise; Rollbar
-  covers the errors.
+  been delivered for a long time and the only thing the gem was still producing was noise.
+  **Correction (2026-12-10): the "Rollbar covers the errors" that used to close this paragraph is no
+  longer true** — that account has since been deactivated too and rejects every report with a 429, so
+  nothing covers them. See [MONITORING.md](MONITORING.md).
   **The key is burnt either way**: it sat in plain text in `config/appsignal.yml` from
   `3466fb7 Release 5.0.0` until 2026-11-24, so it is in every clone's history. Moving it into
   credentials stopped the leak growing but cannot undo it, and it cannot be rotated without the
