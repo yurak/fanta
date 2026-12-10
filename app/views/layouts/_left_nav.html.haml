@@ -14,6 +14,11 @@
       = link_to joins_path do
         = image_tag('icons/plus_sign.svg')
   .nav-logo-bottom
+    - if user_signed_in?
+      .nav-logo-small
+        = link_to dashboard_path do
+          .nav-link-icon= '📊'
+          .nav-link-title= t('header.dashboard')
     .nav-logo-small
       = link_to leagues_path do
         .nav-link-icon= '🏑'

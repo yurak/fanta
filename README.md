@@ -20,8 +20,9 @@ This is fantasy football application.
 ### Requirements
 
 - Ruby 3.4.13
-- Rails 6.1.5
-- Node.js 21+
+- Rails 8.1.4
+- PostgreSQL 18
+- Node.js 20.10+ (CI builds on 24)
 - Yarn 1.22
 
 ### Getting started

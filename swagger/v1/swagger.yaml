@@ -82,6 +82,37 @@ paths:
                               type: array
                               items:
                                 type: object
+                                properties:
+                                  state:
+                                    type: string
+                                    enum:
+                                    - empty
+                                    - skipped
+                                    - out
+                                    - bench
+                                    - part
+                                    - full
+                                  round:
+                                    type: integer
+                                    nullable: true
+                                  opponent:
+                                    type: object
+                                    nullable: true
+                                    properties:
+                                      name:
+                                        type: string
+                                        nullable: true
+                                      home:
+                                        type: boolean
+                                  minutes:
+                                    type: integer
+                                    nullable: true
+                                  score:
+                                    type: string
+                                    nullable: true
+                                  final_score:
+                                    type: string
+                                    nullable: true
         '404':
           description: Not the user team or not in the sales phase
           content:
@@ -379,6 +410,85 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/error_not_found"
+  "/api/dashboard":
+    get:
+      summary: 'the signed-in manager board: one row per active league'
+      tags:
+      - Dashboard
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                        league:
+                          type: object
+                          properties:
+                            id:
+                              type: integer
+                            name:
+                              type: string
+                            logo:
+                              type: string
+                            path:
+                              type: string
+                        team:
+                          type: object
+                          properties:
+                            id:
+                              type: integer
+                            name:
+                              type: string
+                            logo:
+                              type: string
+                        tour:
+                          type: object
+                          nullable: true
+                          properties:
+                            id:
+                              type: integer
+                            number:
+                              type: integer
+                            state:
+                              type: string
+                            deadline:
+                              type: string
+                              nullable: true
+                            lineup_set:
+                              type: boolean
+                            path:
+                              type: string
+                        auction:
+                          type: object
+                          nullable: true
+                          properties:
+                            id:
+                              type: integer
+                            number:
+                              type: integer
+                              nullable: true
+                            state:
+                              type: string
+                            deadline:
+                              type: string
+                              nullable: true
+                            month:
+                              type: string
+                              nullable: true
+                            round_number:
+                              type: integer
+                              nullable: true
+                            path:
+                              type: string
   "/api/tournaments/{tournament_id}/divisions":
     parameters:
     - name: tournament_id
@@ -399,7 +509,7 @@ paths:
       - Divisions
       responses:
         '200':
-          description: Success
+          description: Carries the zone sizes and the standings in order
           content:
             application/json:
               schema:
@@ -409,6 +519,24 @@ paths:
                     type: array
                     items:
                       "$ref": "#/components/schemas/division"
+                  meta:
+                    type: object
+                    properties:
+                      season_id:
+                        type: integer
+                        example: 8
+                      my_league_ids:
+                        type: array
+                        items:
+                          type: integer
+                        example:
+                        - 123
+                      my_team_ids:
+                        type: array
+                        items:
+                          type: integer
+                        example:
+                        - 321
         '404':
           description: Not found
           content:
@@ -885,6 +1013,192 @@ paths:
                     type: array
                     items:
                       "$ref": "#/components/schemas/tournament"
+  "/api/wishlist_players":
+    post:
+      summary: put a player on the wishlist of his own competition
+      tags:
+      - Wishlists
+      parameters: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      player_id:
+                        type: integer
+                      wishlisted:
+                        type: boolean
+                      wishlist:
+                        type: object
+        '403':
+          description: A player of a fanta competition
+        '422':
+          description: The list is full
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                player_id:
+                  type: integer
+              required:
+              - player_id
+  "/api/wishlist_players/{id}":
+    parameters:
+    - name: id
+      in: path
+      description: Player id
+      required: true
+      schema:
+        type: string
+    delete:
+      summary: take a player off the wishlist
+      tags:
+      - Wishlists
+      responses:
+        '200':
+          description: Success
+  "/api/wishlists":
+    get:
+      summary: the signed-in user wishlists for the current season
+      tags:
+      - Wishlists
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                        shared:
+                          type: boolean
+                        players_count:
+                          type: integer
+                        max_players:
+                          type: integer
+                        editable:
+                          type: boolean
+                        owner:
+                          type: object
+                          properties:
+                            id:
+                              type: integer
+                            name:
+                              type: string
+                        tournament:
+                          type: object
+                        season:
+                          type: object
+  "/api/wishlists/{id}":
+    parameters:
+    - name: id
+      in: path
+      description: Wishlist id
+      required: true
+      schema:
+        type: string
+    get:
+      summary: one wishlist
+      tags:
+      - Wishlists
+      responses:
+        '200':
+          description: Success — the owner reads his own private list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                      shared:
+                        type: boolean
+                      players_count:
+                        type: integer
+                      max_players:
+                        type: integer
+                      editable:
+                        type: boolean
+                      owner:
+                        type: object
+                        properties:
+                          id:
+                            type: integer
+                          name:
+                            type: string
+                      tournament:
+                        type: object
+                      season:
+                        type: object
+        '403':
+          description: A private list of someone else
+    patch:
+      summary: open the list to everyone, or close it again
+      tags:
+      - Wishlists
+      parameters: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                      shared:
+                        type: boolean
+                      players_count:
+                        type: integer
+                      max_players:
+                        type: integer
+                      editable:
+                        type: boolean
+                      owner:
+                        type: object
+                        properties:
+                          id:
+                            type: integer
+                          name:
+                            type: string
+                      tournament:
+                        type: object
+                      season:
+                        type: object
+        '403':
+          description: Someone else list
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                shared:
+                  type: boolean
+              required:
+              - shared
 servers:
 - url: http://localhost:3333
 - url: https://staging.mantrafootball.org
@@ -1163,6 +1477,12 @@ components:
         name:
           type: string
           example: San Siro
+        promotion:
+          type: integer
+          example: 2
+        relegation:
+          type: integer
+          example: 3
         season_id:
           type: integer
           example: 123
@@ -1663,9 +1983,15 @@ components:
         points:
           type: integer
           example: 43
+        team_code:
+          type: string
+          example: ROS
         team_id:
           type: integer
           example: 123
+        team_logo:
+          type: string
+          example: https://s3.amazonaws.com/teams/default.png
         team_name:
           type: string
           example: Rossoneri

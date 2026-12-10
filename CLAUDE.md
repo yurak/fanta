@@ -286,3 +286,63 @@ append it to this list so future sessions don't rediscover it. Keep entries shor
   "0 rows" and every league table on the site simply stops moving. League tables froze from
   2026-11-08 to 2026-11-28 this way. When standings look stale, check `Standing.maximum(:updated_at)`
   per tournament before suspecting the cron.
+- Pulling production data is a ONE-COMMAND job: `bin/db_pull` opens the SSH tunnel to RDS, dumps
+  `mantra_production`, drops and recreates `mantra_development`, restores and migrates. `bin/db_push_to_staging`
+  is its counterpart. Both read the RDS host/user/password from `credentials.dig(:db_prod)` (NOT the
+  `:production, :db` key `database.yml` uses) and both hard-code `/opt/homebrew/opt/postgresql@18/bin/` —
+  prod is RDS Postgres 18, so the PATH `pg_dump` (13) and the one on the prod box (14) BOTH refuse it with
+  a server-version mismatch. Never hand-roll a tunnel + `pg_dump`: check `bin/` for a script first.
+- Never leave a one-off `bin/shakapacker` build behind when the dev server (`overmind`, `wp-client`)
+  is what serves the app: Rails prefers the files in `public/entry` over the dev server, and a static
+  build writes only some of them. A Nov-14 `runtime.js` (no HMR, so no `__webpack_require__.h`) next
+  to a freshly built `client-bundle.js` that expects HMR takes EVERY React page down with
+  `Uncaught TypeError: __webpack_require__.h is not a function`, while the Rails-rendered layout
+  around it still paints — so it reads as "the React page is blank", not as a build problem.
+  Restarting the dev server does not help, because the stale files are still on disk. The fix is
+  `rm -rf public/entry && overmind restart wp-client wp-server`.
+- An apt upgrade on prod/staging is `sudo NEEDRESTART_MODE=l DEBIAN_FRONTEND=noninteractive apt-get -y
+  -o Dpkg::Options::=--force-confold -o Dpkg::Options::=--force-confdef upgrade`, never
+  `full-upgrade`/`dist-upgrade`: only plain `upgrade` refuses to install NEW packages, which is the
+  one thing holding `postgresql-client` at 14 instead of pulling 19 from the pgdg repo.
+  `NEEDRESTART_MODE=l` keeps needrestart in list-only mode so nothing is restarted mid-run — the
+  reboot at the end is what picks the changes up. Never run a blanket `apt autoremove`: on staging it
+  proposes removing `libnginx-mod-*` and the geoip packages (orphaned there because staging has no
+  `nginx-extras`, unlike prod), which would take nginx down. Purge specific kernels by name instead.
+- To block one package from a feature SRU, pin the pocket, do NOT `apt-mark hold`: a hold blocks the
+  package entirely, security updates included, and silently defeats unattended-upgrades. prod's
+  `/etc/apt/preferences.d/cloud-init-hold` pins `release a=jammy-updates` to `-1`, which drops the
+  26.1 candidate back to the installed 25.1.4 while `jammy-security` keeps priority 500. Check the
+  result with `apt policy <pkg>` — prod's u-u Allowed-Origins are `${distro_codename}`, `-security`
+  and ESM, NOT `-updates`, so a `-updates`-only pin costs nothing.
+- `dpkg-query -W` lists DEINSTALLED packages too, so it wildly overcounts: prod showed 64 "kernels"
+  of which 3 were installed and 118 rows were config-only leftovers. Filter on
+  `${Status}` = `install ok installed` before believing any count — this is why purging "53 kernel
+  packages" on staging freed 0.4 GB instead of the expected 4 GB (the other 4 GB was `/swapfile`).
+- Both EC2 boxes boot Legacy BIOS, not UEFI (`/sys/firmware/efi` absent, `efibootmgr` refuses), so
+  the `grub-install: warning: EFI variables cannot be set on this system / You will have to complete
+  the GRUB setup manually` that the grub-efi upgrade prints is noise. The real boot path is MBR +
+  `/boot/grub/grub.cfg`; verify a kernel upgrade by reading the first `menuentry` there
+  (`GRUB_DEFAULT=0`) and confirming `/boot/initrd.img-<new>` was just regenerated.
+- There is NO out-of-band access to either box: no IAM instance role, no aws CLI installed, local
+  `aws sts get-caller-identity` has no credentials, and although `snap.amazon-ssm-agent` is active on
+  both, it registers on neither (prod: "instance management role is not configured for account";
+  staging: "no valid credentials could be retrieved for ec2 identity"). Only the EC2 serial console
+  is left, so EBS snapshots before risky work are the USER's job in the console, not something a
+  session can automate.
+- Waiting for a box to come back after `reboot` cannot be a bare retry loop: once sshd stops, SSH
+  answers "connection refused" INSTANTLY, so `ConnectTimeout` never applies and 40 attempts burn
+  through in 16 seconds. The loop needs a real `sleep` between tries (run it with Bash
+  `run_in_background` — a foreground `sleep` is blocked by the harness) and must key on `uptime -s`
+  CHANGING, not on SSH merely answering: polling too early also gets a successful login to the box
+  that has not gone down yet. Prod took 52 s, staging 28 s.
+- Prod and staging drive SEPARATE Telegram bots, and the names lie: production is
+  `@mantra_football_bot` (id 5431897914, webhook `mantrafootball.org`), staging is
+  `@mantra_prod_bot` (id 5354010700, webhook `staging.mantrafootball.org`). The token comes from
+  `credentials.dig(Rails.env, :telegram, :bot)` (`config/initializers/telegram_bot.rb`), so the
+  environment alone decides which bot a task hits — "prod" in the staging bot's handle is the trap,
+  and only `Telegram.bots[:default].get_me` tells them apart. Deploying does NOT touch either: there
+  is no Telegram hook in `config/deploy.rb`, so `rake telegram:set_commands` is a manual step after
+  any deploy that changes `COMMAND_MENU`. Skipping it does not break the command — the webhook
+  answers a known command whether or not it is listed; the menu only governs what Telegram offers
+  beside the input box. The task REPLACES the whole list per language rather than merging (staging
+  had drifted to a lone `register` and an empty `uk` list), so one run also re-syncs the rest.
