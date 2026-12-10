@@ -346,3 +346,19 @@ append it to this list so future sessions don't rediscover it. Keep entries shor
   answers a known command whether or not it is listed; the menu only governs what Telegram offers
   beside the input box. The task REPLACES the whole list per language rather than merging (staging
   had drifted to a lone `register` and an empty `uk` list), so one run also re-syncs the rest.
+- `bin/db_push_to_staging` has three traps baked into it now, all found on 2026-12-10. Passenger
+  keeps a connection to `mantra_staging` open, so the bare `DROP DATABASE` the script used to run
+  dies with `is being accessed by other users` — nginx must be STOPPED first and leftover backends
+  terminated with `pg_terminate_backend`, and nginx must come back up from a trap so a failed
+  restore does not leave staging dark. The restore runs against RDS over the network and takes
+  HOURS (2h40m for an 800 MB dump, versus 51s for the same dump into a local database via
+  `bin/db_pull`) — do NOT size the wait off the local figure — so it is launched detached with
+  `( setsid nohup ... & )` and followed through a log file; backgrounding an `a && b && c` chain
+  with a bare `&` backgrounds the WHOLE chain, which is why the subshell is there. `ON_ERROR_STOP`
+  is deliberately 0: aborting three hours of work on the first complaint leaves a half-populated
+  database, so errors are counted afterwards instead and any at all skips the migration step.
+  The script now runs `rails db:migrate` at the end (`SKIP_MIGRATE=1` opts out) — `bin/db_pull`
+  always did, and the asymmetry was a real trap whenever staging ran a branch ahead of prod.
+  Report the schema with `rails db:version`, not a `rails runner` one-liner: the nested quoting
+  does not survive the ssh + heredoc trip, and `connection.migration_context` was removed in
+  Rails 8.1.
