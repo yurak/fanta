@@ -354,6 +354,18 @@ append it to this list so future sessions don't rediscover it. Keep entries shor
   Report the schema with `rails db:version`, not a `rails runner` one-liner: the nested quoting
   does not survive the ssh + heredoc trip, and `connection.migration_context` was removed in
   Rails 8.1.
+- The SofaScore importer (`public/sofascore.user.js` → `Api::Sofascore::MatchesController`) is a
+  two-step ingest, and the steps are minutes apart: `#index` lists a round's `source_match_id`s,
+  then the userscript posts each match back and `#create` injects into whatever round that match
+  belongs to WHEN THE POST ARRIVES. On 2026-12-07 an admin reassigned a rescheduled UPL fixture 23
+  seconds before its post landed, and 31 round players were written into a round scheduled for
+  June — HTTP 200, nothing logged, found days later as inflated season averages in
+  `player_season_stats`. `#create` therefore REQUIRES `tournament_round_id` (the round the caller
+  listed) and answers `409 round_moved`, naming the round it moved to, when they differ; a payload
+  without one is `400 round_required`. Keep the two in step: a server deploy ahead of a re-installed
+  userscript fails every import loudly, which is the intended direction. Scores that did land in the
+  wrong round leave no trace in `tournament_matches` — look for `round_players` whose club has no
+  FINISHED match in that round.
 - A Loki `unwrap` range aggregation MUST carry its own `by (...)` (or sit inside `avg()`/`sum()`):
   `| logfmt` promotes EVERY field of a lograge line to a label (`path`, `user_id`, `allocations`,
   `status`, `db`, `view`...), so `quantile_over_time(0.95, ... | unwrap duration [5m])` groups by all

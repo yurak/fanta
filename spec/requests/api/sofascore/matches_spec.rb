@@ -62,7 +62,10 @@ RSpec.describe 'Api::Sofascore::Matches' do
 
   describe 'POST /api/sofascore/matches' do
     let!(:match) { create(:tournament_match, source_match_id: '14090683') }
-    let(:params) { { sofascore_id: '14090683', base_data: '{"event":{}}', lineups_data: '{"home":{}}' } }
+    let(:params) do
+      { sofascore_id: '14090683', tournament_round_id: match.tournament_round_id,
+        base_data: '{"event":{}}', lineups_data: '{"home":{}}' }
+    end
 
     it 'stores the fetched json on the match' do
       post '/api/sofascore/matches', params: params, headers: headers
@@ -106,6 +109,59 @@ RSpec.describe 'Api::Sofascore::Matches' do
       post '/api/sofascore/matches', params: params, headers: { 'X-Ingest-Token' => 'wrong' }
 
       expect(response).to have_http_status(:unauthorized)
+    end
+
+    # The dumper lists a round, then posts its matches back one at a time. A fixture moved between
+    # those two moments would otherwise have its scores injected into whatever round it moved to,
+    # silently: that is how 31 round players reached a round scheduled for June on 2026-12-07.
+    context 'when the match has moved to another round since the list was read' do
+      # The round the dumper listed, read before the move, which is what it posts back.
+      let!(:listed_round) { match.tournament_round }
+      let(:new_round) { create(:tournament_round) }
+      let(:moved_params) { params.merge(tournament_round_id: listed_round.id) }
+
+      before do
+        allow(Scores::Injectors::SofascoreMatch).to receive(:call)
+        match.update!(tournament_round: new_round)
+      end
+
+      it 'answers 409 instead of injecting into the round it moved to' do
+        post '/api/sofascore/matches', params: moved_params, headers: headers
+
+        expect(response).to have_http_status(:conflict)
+      end
+
+      it 'does not inject the scores' do
+        post '/api/sofascore/matches', params: moved_params, headers: headers
+
+        expect(Scores::Injectors::SofascoreMatch).not_to have_received(:call)
+      end
+
+      it 'leaves the stored json untouched' do
+        post '/api/sofascore/matches', params: moved_params, headers: headers
+
+        expect(match.reload.base_data).to be_nil
+      end
+
+      # Naming where it went is the whole point: the move was the operator's own, and this is what
+      # tells him which round to import instead.
+      it 'names the round it moved to' do
+        post '/api/sofascore/matches', params: moved_params, headers: headers
+
+        expect(response.parsed_body).to include('error' => 'round_moved',
+                                                'tournament_round_id' => new_round.id)
+      end
+    end
+
+    # A dumper that sends no round is older than this guard, and injecting it anyway would put the
+    # hole straight back. The error tells the operator to re-install the userscript.
+    it 'refuses a payload that names no round' do
+      post '/api/sofascore/matches', params: params.except(:tournament_round_id), headers: headers
+
+      aggregate_failures do
+        expect(response).to have_http_status(:bad_request)
+        expect(response.parsed_body['error']).to eq('round_required')
+      end
     end
   end
 end

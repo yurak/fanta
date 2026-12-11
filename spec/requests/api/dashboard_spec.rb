@@ -57,6 +57,12 @@ RSpec.describe 'Api::Dashboard' do
             expect(row['league']['name']).to eq('Serie A Uno')
           end
 
+          it 'points the league head at its table' do
+            get '/api/dashboard'
+
+            expect(row['league']['path']).to eq("/leagues/#{league.id}/results")
+          end
+
           it 'names the team' do
             get '/api/dashboard'
 

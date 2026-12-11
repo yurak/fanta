@@ -12,7 +12,7 @@ class DashboardRowSerializer < ActiveModel::Serializer
       id: object.league.id,
       name: object.league.division_with_name,
       logo: ActionController::Base.helpers.asset_path(object.league.tournament.logo_path),
-      path: league_path(object.league)
+      path: league_results_path(object.league)
     }
   end
 
