@@ -225,14 +225,6 @@ append it to this list so future sessions don't rediscover it. Keep entries shor
   the stdout pipe open, so the pipeline has no EOF even though the inspection finished long ago. It
   reads exactly like a hang on a 700-file repo. Pass `--no-server`, or redirect to a file instead of
   piping.
-- AppSignal's revision option is read from a bare `APP_REVISION` env var — **without** the
-  `APPSIGNAL_` prefix every other option takes (`appsignal/config.rb`, `ENV_STRING_KEYS`). Setting
-  `APPSIGNAL_APP_REVISION` does nothing and fails silently: the config simply keeps `revision: nil`,
-  and you only notice by reading it back on a deployed box. Both AppSignal settings now live in
-  `config/appsignal.yml`, which is ERB-rendered when the gem builds its config — inside its *railtie*
-  initializer, i.e. before `config/initializers/*`, so neither the push key nor the revision can be
-  handed over from an initializer. `Rails.application.credentials` and `Fanta::Release` are both
-  available there.
 - `link_to` does not check the scheme of the href it is given: `link_to 'x', 'javascript:alert(1)'`
   renders that string verbatim into the attribute, so any URL read from the database is a stored XSS
   waiting for the next click. Columns typed into manage forms (`clubs.tm_url`,

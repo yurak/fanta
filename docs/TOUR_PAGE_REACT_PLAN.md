@@ -15,6 +15,11 @@ Central per-round hub. Medium interactivity (tabs: matches / results / tournamen
 league-players). Its value is less about local statefulness and more about stitching the core loop
 into seamless client-side navigation (no reloads between tour → match → lineup).
 
+> Measured before you start: this page is the application's largest consumer of server time, and the
+> HAML renders itself twice — the desktop layout and `_mob_show` both go into the response. The
+> breakdown is in [MONITORING.md](MONITORING.md) §7, `ToursController#show: diagnosed`. Backlog item
+> 12 caches the chrome without waiting for this rewrite; the two do not conflict.
+
 ## Current behaviour to preserve (parity checklist)
 
 `tours_controller#show` + the tab endpoints already return HTML partials:

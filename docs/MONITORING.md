@@ -32,14 +32,21 @@ The gem is wired correctly: token present in credentials, `enabled = true`, `cod
 So since the account lapsed, **every** error report has been dropped on arrival. Note this also
 retires the claim in the AppSignal backlog entry that "Rollbar covers the errors" — nothing does.
 
-### AppSignal is off for reasons already recorded
+### AppSignal: removed 2026-12-11
 
-See the backlog entry: the push key is rejected, the dashboard is unreachable, and the key leaked
-into git history before 2026-11-24 so it cannot be rotated without the account. Not a candidate for
-revival on its own merits; see the pricing note in §4 for why it is a poor fit regardless.
+The push key was rejected, the dashboard unreachable, and the key had leaked into git history before
+2026-11-24 so it could not be rotated without the account. The agent had been `active: false` in
+every environment since 2026-11-25, and the audit found **no `Appsignal.*` call anywhere** in `app/`,
+`lib/`, `config/initializers/` or `spec/` — it was a gem in the boot path and nothing else. It is
+gone: `Gemfile`, the `appsignal/capistrano` line in `Capfile`, and `config/appsignal.yml`. The
+`appsignal.push_api_key` entry in credentials goes with it. Removing it changed no behaviour, which
+is what made it safe; see the pricing note in §4 for why it was a poor fit regardless.
 
-The gem still loads in every process. Each of the 16 cron rakes boots Rails once a minute and writes
-`Not starting, not active for production` into `log/appsignal.log` for its trouble.
+Rollbar was deliberately **not** removed in the same pass. Its six `Rollbar.error`/`warning` call
+sites are the only structured error reporting in the codebase, and they sit on the silent-failure
+paths of §2 — deleting the gem would delete the instrumentation, not just the vendor. They become
+`Sentry.capture_exception` in one pass once §6 stage 2 lands. The dead account costs 4–5 rejected
+reports a day, against AppSignal's 1,484 in half a day.
 
 ## 2. What the gaps have already cost
 
@@ -272,9 +279,9 @@ interval are not captured at all.
 
 Order of work, cheapest-first and each independently useful:
 
-1. **A Grafana dashboard for request latency**, with the layer split of §5 level 1 on it. Nothing to
-   deploy — the data is already in Loki. This answers "what is slow" and "in which layer" today, and
-   it is how the §7 N+1 was found.
+1. ~~**A Grafana dashboard for request latency.**~~ Done 2026-12-11:
+   `config/grafana/slow_requests.json` is live and `bin/loki` queries the same data from the shell.
+   It is how both §7 diagnoses were found.
 2. **Cron check-ins.** The 20-day standings freeze is the most expensive incident in the project's
    history and no error tracker would have caught it. 16 `curl` calls appended to the crontab.
 3. **Sentry on the front end first**, back end second. The front end has never had any error
@@ -411,6 +418,148 @@ branch takes `max_by(&:id)`, not the first match.
 > Numbers in this section came from `rails runner` benchmarks on staging after the 2026-12-10
 > production restore, counting `sql.active_record` notifications. The "all three fixes" row simulates
 > the fixes in the benchmark; it is a measurement of the approach, not of shipped code.
+
+### `ToursController#show`: diagnosed
+
+The largest single consumer of server time in the application — 1.06M requests and 66 hours over 14
+days, 48% of it view rendering. Measured on staging against the production copy, signed in as a real
+league member, median of 5–7 requests after a warm-up.
+
+**The page renders itself twice.** `show.html.haml` builds the desktop layout and then `_mob_show`
+builds the mobile one; both DOM trees are in the response and CSS hides one. Renders per request:
+
+| partial | times |
+|---|---:|
+| `_stats_section` | 2 |
+| `_auction_badge` | 2 |
+| `standings/_table` | 2 |
+| `_league_links` | 2 |
+| `_fanta_round` (fanta tours) | 2 |
+
+Self time per template — the time inside that template, excluding nested ones. It *includes* queries
+fired from the template, which is why the sum exceeds lograge's `view`, since that subtracts db:
+
+| mantra tour, 8 teams (130 ms request, 87 ms of self) | ms | | fanta tour, 36 teams (378 ms, 263 ms) | ms |
+|---|---:|---|---|---:|
+| `_left_nav` | 17.5 | | `_fanta_round` (×2) | 149.0 |
+| `_right_nav` | 16.2 | | `_left_nav` | 48.2 |
+| `_stats_section` (×2) | 11.8 | | `_mob_header` | 25.1 |
+| `_auction_badge` (×2) | 9.9 | | `_right_nav` | 9.5 |
+| `_mob_header` | 8.2 | | `_league_links` (×2) | 8.5 |
+| `standings/_table` (×2) | 8.1 | | `_stats_section` (×2) | 8.2 |
+| `_league_links` (×2) | 5.9 | | | |
+
+Two things follow. The **second copy costs 20% of render time on mantra and 28% on fanta**, and the
+reader sees exactly one of the two. And the **navigation chrome is half the page**: `_left_nav` +
+`_right_nav` + `_mob_header` is 42 ms of 87, identical for every viewer of a league, and present on
+*every* page — the same 42 ms sits inside `LeaguesController#show`, `LineupsController#show` and
+`MatchesController#show`, another 199,000 seconds per fortnight between them. `_left_nav` scales with
+how many teams the viewer has, since it draws a crest per team: 17.5 ms for one user, 48.2 for another.
+
+**There is no fragment caching anywhere in `app/views`**, and `config.cache_store` is commented out in
+both environments with no Redis or Memcached gem, so Rails falls back to the file store in `tmp/cache`.
+
+Queries per request: 77 for an 8-team league, 170 for a 36-team one.
+
+`LeaguesHelper#user_team_by_league` memoizes with `||=`, which never caches a `nil` answer, so for a
+viewer with no team in the league every one of `_right_nav`'s 17 calls and `_auction_badge`'s 4 goes
+back to the database. Patched in-process and re-measured: **−7 queries, and no change in time**
+(−5% mantra, +1% fanta, inside the noise) — single-row indexed lookups are cheap. Worth fixing as
+tidiness, not as an optimisation. The latent bug beside it is the real one: the memo **ignores the
+`league` argument**, so a page rendering two leagues would hand the second one the first one's team.
+
+> Not yet fixed. Estimated upside of caching the chrome and removing the duplicate render is roughly
+> half the view time — ~45 ms off a 193 ms median, about 15 of the 66 hours — but that is an estimate
+> from the self-time split, not a measurement of a built change.
+
+## 8. Wiring it up
+
+Both accounts have to be created by a human; neither step below can be done from a session.
+
+### Healthchecks.io — the 16 cron jobs
+
+`config/schedule.rb` holds exactly 16 entries, so the free Hobbyist tier (20 checks) fits with four
+to spare:
+
+```
+tours:lock_deadline        tours:generate_lineups     tours:auto_close        tours:auto_inject
+tours:live_inject          tours:refresh_schedule     notifications:send_pending
+tg:send_tour_deadline      tg:send_auction_sales_deadline                     tg:send_auction_round_deadline
+tg:send_daily_schedule     transfers:outgoing_active_league                   auction_rounds:process
+auctions:start_sales       tmp:cache:clear            standings:refresh
+```
+
+1. Create the account and a project. Take the project's **ping key** (Project Settings → Ping key),
+   not 16 separate UUIDs — with a ping key the URL is `hc-ping.com/<key>/<slug>`, and `?create=1` on
+   the first ping provisions the check.
+2. Put the key in credentials under `healthchecks.ping_key` and have `whenever` write it into the
+   crontab header with `env :HC_PING_KEY, ...`.
+3. Add a job type in `config/schedule.rb` that pings *after* the task, carrying the exit status —
+   `/$?` is how Healthchecks learns the run failed:
+
+   ```ruby
+   job_type :rake_checked,
+            'cd :path && :environment_variable=:environment bundle exec rake :task --silent :output; ' \
+            'curl -fsS -m 10 --retry 3 -o /dev/null "https://hc-ping.com/$HC_PING_KEY/:slug/$?"'
+   ```
+
+   then call `rake_checked 'tours:live_inject', slug: 'tours-live-inject'`. Use `;` and not `&&`, or
+   a failing task never pings at all and the check only ever reports "late".
+4. Set each check's period and grace in the UI. That is the actual configuration — the ping is just
+   plumbing, the grace window is what defines "late".
+
+**The caveat that matters.** This catches *did not run* and *crashed*. It does **not** catch *ran and
+did nothing*, which is the failure we actually had: `standings:refresh` exited 0 on every one of the
+20 days the league tables were frozen, because both the fetch and the parse are rescued into
+`Rails.logger.warn`. A green check would have sat there the whole time.
+
+So two of the tasks need to be taught to fail before their check means anything:
+
+- `standings:refresh` — exit non-zero when it wrote 0 rows across every tournament.
+- `tours:live_inject` — exit non-zero when it reports `with_data: 0` inside a live window.
+
+Everything else is adequately covered by its exit status.
+
+### Sentry — back end
+
+1. Gems `sentry-ruby` and `sentry-rails`.
+2. A DSN per environment in credentials (`production.sentry.dsn`, `staging.sentry.dsn`).
+3. `config/initializers/sentry.rb`, mirroring what `config/initializers/rollbar.rb` already does for
+   release tagging — `Fanta::Release.revision` as `release`, `enabled_environments` limited to
+   production and staging, `send_default_pii = false`.
+4. **`traces_sampler` is not optional.** Every plan, free or paid, carries 5M spans a month, and one
+   transaction is worth tens of spans. At 6.6M requests/month even a 1% sample lands somewhere
+   between 1.3M and 3.3M spans depending on how many each transaction holds, which is most of the
+   quota for a 1-in-100 view of the traffic. Start at 0.5%, give the endpoints of §7 their own higher
+   rate, and watch the quota for the first week rather than trusting the arithmetic.
+5. Repoint the six Rollbar call sites — `Tours::LiveInjector` (×2), `Tours::ScheduleRefresher`,
+   `TelegramBot::Sender`, `Scores::Injectors::BaseSource`, `Scores::ScrapeAlert` — onto
+   `Sentry.capture_exception(e, extra: {...})` and `Sentry.capture_message(msg, level: :warning)`.
+   Five spec files stub `Rollbar` and move with them. Only then drop `gem 'rollbar'`,
+   `config/initializers/rollbar.rb` and the credentials entry.
+6. Errors are 5k/month on Developer against a handful a day, so the headroom is real — but a loop
+   could still burn it, which is what `before_send` is for. Overage cannot surprise you with a bill:
+   pay-as-you-go is a paid-plan feature, so on Developer the excess is simply dropped (§4).
+
+### Sentry — front end
+
+This is the half that has never existed, and the one that would have caught the blank-page incident:
+a stale `runtime.js` threw `__webpack_require__.h is not a function` on every React page while Rails
+served HTTP 200 around it, so nothing server-side saw anything wrong.
+
+7. `@sentry/react`, initialised in `app/client/entry/client-bundle.ts` before
+   `ReactOnRails.register`. There is no SSR — the views call `react_component("App")` with no
+   `prerender` — so the client bundle is the only place it needs to go.
+8. A **separate Sentry project** from the back end. A browser DSN is public by design and the quotas
+   should not be shared.
+9. Pass the build identifier in rather than hard-coding it: `Fanta::Release::VERSION` through a
+   `data-` attribute or a `window` global (`app/client/declaration/window.d.ts` already types those).
+10. **Upload source maps or skip the whole exercise** — a minified stack trace names no file of ours.
+    `@sentry/webpack-plugin` in the shakapacker config, with `SENTRY_AUTH_TOKEN` present at build
+    time. Note the bundle is built on the deploy box during `assets:precompile`, so that is where the
+    token has to be.
+11. Leave `replaysSessionSampleRate` at 0. Session Replay is 50/month on the free tier — turn it on
+    deliberately while chasing something, not as a standing setting.
 
 ## Sources
 
