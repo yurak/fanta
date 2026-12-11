@@ -9,6 +9,7 @@ module Managers
 
     IN_PLAY_STATUSES = %w[locked postponed].freeze
     STATE_PRIORITY = { open: 0, upcoming: 1, in_play: 2, finished: 3 }.freeze
+    RUNNING_AUCTION_STATES = %i[sales bids live].freeze
 
     def initialize(user)
       @user = user
@@ -49,8 +50,24 @@ module Managers
     end
 
     def sort_key(row)
-      [STATE_PRIORITY.fetch(row.tour_state, STATE_PRIORITY.size),
-       row.tour_deadline || Time.zone.at(0), row.league.id]
+      due = actionable_deadlines(row).min
+
+      [tier(row), due ? 0 : 1, due || row.tour_deadline || Time.zone.at(0), row.league.id]
+    end
+
+    def tier(row)
+      return STATE_PRIORITY[:open] if running_auction?(row)
+
+      STATE_PRIORITY.fetch(row.tour_state, STATE_PRIORITY.size)
+    end
+
+    def actionable_deadlines(row)
+      [(row.tour_deadline if row.tour_state == :open),
+       (row.auction_deadline if running_auction?(row))].compact
+    end
+
+    def running_auction?(row)
+      RUNNING_AUCTION_STATES.include?(row.auction_state)
     end
 
     def tour_state(tour)

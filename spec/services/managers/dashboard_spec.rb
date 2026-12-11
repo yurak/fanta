@@ -66,6 +66,14 @@ RSpec.describe Managers::Dashboard do
       expect(rows.map(&:league)).to eq([league, later_league, undated_league])
     end
 
+    # An auction is the other thing a manager can be late for, and it keeps its own calendar: this
+    # league's lineup is not due for five days, but its sales close within the hour.
+    it 'places a row by the sooner of its tour and its auction' do
+      create(:auction, league: later_league, number: 2, status: :sales, deadline: 1.hour.from_now)
+
+      expect(rows.map(&:league)).to eq([later_league, league, undated_league])
+    end
+
     # A locked tour has the earliest deadline of the three — it is already in the past — but there
     # is nothing left to do about it, so it must not sit above a lineup that is still due.
     context 'with a league whose tour is already in play' do
@@ -82,6 +90,52 @@ RSpec.describe Managers::Dashboard do
 
       it 'sorts it below a tour the manager can still set' do
         expect(rows.map(&:league)).to eq([league, later_league, in_play, undated_league])
+      end
+    end
+
+    context 'with a league whose tour is played out' do
+      let(:played_out) { create(:active_league) }
+
+      def played_out_round(deadline)
+        create(:tournament_round, tournament: played_out.tournament, deadline: deadline)
+      end
+
+      before do
+        create(:team, user: user, league: played_out)
+        create(:closed_tour, league: played_out, tournament_round: played_out_round(2.days.ago))
+      end
+
+      it 'sorts it below the dated leagues while nothing of its own is open' do
+        expect(rows.map(&:league)).to eq([league, later_league, played_out, undated_league])
+      end
+
+      it 'lifts it by its auction deadline once sales are running' do
+        create(:auction, league: played_out, number: 2, status: :sales, deadline: 1.hour.from_now)
+
+        expect(rows.map(&:league)).to eq([played_out, league, later_league, undated_league])
+      end
+
+      # Between blind-bid stages the auction is running but nothing is open, so the row clears the
+      # played-out leagues without displacing a deadline somebody actually has to meet.
+      def league_with_nothing_open
+        other = create(:active_league)
+        create(:team, user: user, league: other)
+        create(:closed_tour, league: other,
+                             tournament_round: create(:tournament_round, tournament: other.tournament,
+                                                                         deadline: 3.days.ago))
+        other
+      end
+
+      def blind_bids_between_stages
+        auction = create(:auction, league: played_out, number: 2, status: :blind_bids, deadline: 2.days.ago)
+        create(:closed_auction_round, auction: auction, number: 1, deadline: 1.day.ago)
+      end
+
+      it 'parks it behind the dated rows but above a league with nothing open' do
+        other = league_with_nothing_open
+        blind_bids_between_stages
+
+        expect(rows.map(&:league)).to eq([league, later_league, played_out, other, undated_league])
       end
     end
   end
