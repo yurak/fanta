@@ -1,7 +1,11 @@
 import axios from "axios";
 import { useQuery } from "@tanstack/react-query";
-import { IResponse } from "@/interfaces/api/Response";
-import { IDashboardRow } from "@/interfaces/Dashboard";
+import { IDashboardMeta, IDashboardRow } from "@/interfaces/Dashboard";
+
+interface IDashboardResponse {
+  data: IDashboardRow[],
+  meta: IDashboardMeta,
+}
 
 export const dashboardKey = ["dashboard"];
 
@@ -13,6 +17,6 @@ export const useDashboard = () => {
     queryKey: dashboardKey,
     staleTime: 0,
     queryFn: async ({ signal }) =>
-      (await axios.get<IResponse<IDashboardRow[]>>("/dashboard", { signal })).data.data,
+      (await axios.get<IDashboardResponse>("/dashboard", { signal })).data,
   });
 };

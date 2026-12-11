@@ -36,7 +36,9 @@ RSpec.describe 'Api::Dashboard' do
       let!(:team) { create(:team, user: user, league: league, human_name: 'Dynamo') }
 
       response 200, 'Success' do
-        schema type: :object, properties: { data: { type: :array, items: dashboard_row_schema } }
+        schema type: :object,
+               properties: { data: { type: :array, items: dashboard_row_schema },
+                             meta: { type: :object, properties: { time_zone: { type: :string } } } }
 
         before { sign_in user }
 
@@ -61,6 +63,25 @@ RSpec.describe 'Api::Dashboard' do
             get '/api/dashboard'
 
             expect(row['league']['path']).to eq("/leagues/#{league.id}/results")
+          end
+
+          # Deadlines go out as instants, so the page has to be told which zone to render them in.
+          # It is the one the manager set on his profile, as everywhere else in the app — and it is
+          # translated to IANA here, because Intl in the browser does not know "Kyiv".
+          it 'carries the IANA form of the manager time zone' do
+            user.update!(time_zone: 'Kyiv')
+
+            get '/api/dashboard'
+
+            expect(response.parsed_body['meta']['time_zone']).to eq('Europe/Kyiv')
+          end
+
+          it 'falls back to the default zone when the manager never set one' do
+            user.update!(time_zone: '')
+
+            get '/api/dashboard'
+
+            expect(response.parsed_body['meta']['time_zone']).to eq('Europe/Kyiv')
           end
 
           it 'names the team' do

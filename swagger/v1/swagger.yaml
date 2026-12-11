@@ -489,6 +489,11 @@ paths:
                               nullable: true
                             path:
                               type: string
+                  meta:
+                    type: object
+                    properties:
+                      time_zone:
+                        type: string
   "/api/tournaments/{tournament_id}/divisions":
     parameters:
     - name: tournament_id

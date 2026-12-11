@@ -7,16 +7,27 @@ import { useDashboard } from "@/api/query/useDashboard";
 import { AuctionState, IDashboardAuction, IDashboardRow, IDashboardTour } from "@/interfaces/Dashboard";
 import styles from "./Dashboard.module.scss";
 
-const formatDeadline = (iso: string, locale: string) =>
-  new Date(iso).toLocaleString(locale, {
+// Deadlines arrive as instants and are shown in the zone the manager set on his profile, which is
+// what the rest of the app and the Telegram version of this page do — not in the browser's, which
+// changes under him when he travels and ignores the setting entirely. An unknown zone makes Intl
+// throw, so a bad value falls back to the browser rather than taking the page down.
+const formatDeadline = (iso: string, locale: string, timeZone: string) => {
+  const options: Intl.DateTimeFormatOptions = {
     weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
-  });
+  };
+
+  try {
+    return new Date(iso).toLocaleString(locale, { ...options, timeZone });
+  } catch {
+    return new Date(iso).toLocaleString(locale, options);
+  }
+};
 
 // A lineup only answers a question while the tour is open or being played: before a tour opens
 // there is nothing to set, and once the league is over the badge is noise.
 const LINEUP_STATES = ["open", "in_play"];
 
-const TourBlock = ({ tour }: { tour: IDashboardTour | null }) => {
+const TourBlock = ({ tour, timeZone }: { tour: IDashboardTour | null, timeZone: string }) => {
   const { t, i18n } = useTranslation();
 
   if (!tour) return <div className={styles.blockEmpty}>{t("dashboard.tour_none")}</div>;
@@ -33,7 +44,7 @@ const TourBlock = ({ tour }: { tour: IDashboardTour | null }) => {
         </div>
         {tour.deadline && (
           <div className={styles.blockMeta}>
-            {t("dashboard.deadline")}: {formatDeadline(tour.deadline, i18n.language)}
+            {t("dashboard.deadline")}: {formatDeadline(tour.deadline, i18n.language, timeZone)}
           </div>
         )}
       </div>
@@ -64,13 +75,15 @@ const RUNNING_BADGES: Partial<Record<AuctionState, { key: string, style: string 
   live: { key: "dashboard.auction_badge_live", style: styles.badgeLive },
 };
 
-const AuctionBlock = ({ auction }: { auction: IDashboardAuction | null }) => {
+const AuctionBlock = ({ auction, timeZone }: { auction: IDashboardAuction | null, timeZone: string }) => {
   const { t, i18n } = useTranslation();
 
   if (!auction) return <div className={styles.blockEmpty}>{t("dashboard.auction_none")}</div>;
 
   // An undated auction is known only by its planned month — say that rather than invent a date.
-  const when = auction.deadline ? formatDeadline(auction.deadline, i18n.language) : auction.month;
+  const when = auction.deadline
+    ? formatDeadline(auction.deadline, i18n.language, timeZone)
+    : auction.month;
   const badge = RUNNING_BADGES[auction.state];
 
   return (
@@ -109,15 +122,15 @@ const headStyle = (tour: IDashboardTour | null) => {
   return tour.lineup_set ? styles.headReady : styles.headAction;
 };
 
-const LeagueCard = ({ row }: { row: IDashboardRow }) => (
+const LeagueCard = ({ row, timeZone }: { row: IDashboardRow, timeZone: string }) => (
   <div className={styles.card}>
     <a className={cn(styles.cardHead, headStyle(row.tour))} href={row.league.path}>
       <img className={styles.cardLogo} src={row.league.logo} alt="" />
       <div className={styles.cardName}>{row.league.name}</div>
       <div className={styles.cardTeam}>{row.team.name}</div>
     </a>
-    <TourBlock tour={row.tour} />
-    <AuctionBlock auction={row.auction} />
+    <TourBlock tour={row.tour} timeZone={timeZone} />
+    <AuctionBlock auction={row.auction} timeZone={timeZone} />
   </div>
 );
 
@@ -125,7 +138,9 @@ const LeagueCard = ({ row }: { row: IDashboardRow }) => (
 // Managers::Dashboard and the page keeps it as given.
 const Dashboard = () => {
   const { t } = useTranslation();
-  const { data: rows, isLoading } = useDashboard();
+  const { data, isLoading } = useDashboard();
+  const rows = data?.data;
+  const timeZone = data?.meta?.time_zone ?? "";
 
   if (isLoading) {
     return (
@@ -146,7 +161,7 @@ const Dashboard = () => {
       ) : (
         <div className={styles.cards}>
           {rows.map((row) => (
-            <LeagueCard key={row.id} row={row} />
+            <LeagueCard key={row.id} row={row} timeZone={timeZone} />
           ))}
         </div>
       )}

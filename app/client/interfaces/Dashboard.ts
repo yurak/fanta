@@ -36,6 +36,12 @@ export interface IDashboardAuction {
   path: string,
 }
 
+// An IANA zone name ("Europe/Kyiv"), translated from the Rails name stored on the user, because
+// that is the only form Intl accepts.
+export interface IDashboardMeta {
+  time_zone: string,
+}
+
 export interface IDashboardRow {
   id: number,
   league: IDashboardLeague,

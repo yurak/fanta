@@ -45,8 +45,15 @@ class User < ApplicationRecord
   def local_time(time, format = '%^a, %^b %e, %H:%M')
     return unless time
 
-    user_zone = time_zone || DEFAULT_TIME_ZONE
-    time.in_time_zone(user_zone).strftime(format)
+    time.in_time_zone(rails_time_zone).strftime(format)
+  end
+
+  def iana_time_zone
+    (ActiveSupport::TimeZone[rails_time_zone] || ActiveSupport::TimeZone[DEFAULT_TIME_ZONE]).tzinfo.name
+  end
+
+  def rails_time_zone
+    time_zone.presence || DEFAULT_TIME_ZONE
   end
 
   def can_moderate?
