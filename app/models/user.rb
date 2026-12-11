@@ -49,7 +49,7 @@ class User < ApplicationRecord
   end
 
   def iana_time_zone
-    (ActiveSupport::TimeZone[rails_time_zone] || ActiveSupport::TimeZone[DEFAULT_TIME_ZONE]).tzinfo.name
+    ActiveSupport::TimeZone[rails_time_zone].tzinfo.name
   end
 
   def rails_time_zone

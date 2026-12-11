@@ -36,7 +36,12 @@
       = image_tag('icons/burger_close.svg')
   .menu-content
     .nav-links
-      - unless user_signed_in?
+      - if user_signed_in?
+        .nav-logo-small
+          = link_to dashboard_path do
+            .nav-link-icon= '📅'
+            .nav-link-title= t('header.dashboard')
+      - else
         .nav-logo-small
           = link_to new_user_session_path do
             .nav-link-icon= '🗝'

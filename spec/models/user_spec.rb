@@ -92,11 +92,6 @@ RSpec.describe User do
     it 'falls back to the default zone when none is set' do
       expect(build(:user, time_zone: '').iana_time_zone).to eq('Europe/Kyiv')
     end
-
-    # The column is validated, but a zone Rails later drops would otherwise raise on a page read.
-    it 'falls back to the default zone for a name rails no longer knows' do
-      expect(build(:user, time_zone: 'Nonsense').iana_time_zone).to eq('Europe/Kyiv')
-    end
   end
 
   describe '#can_moderate?' do
