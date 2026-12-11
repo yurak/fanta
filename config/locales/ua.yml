@@ -247,6 +247,8 @@ ua:
     auction_bids_pending: "Наступний етап відкриється скоро"
     auction_live: "Живі торги"
     auction_upcoming: "Заплановано"
+    auction_badge_sales: "Продажі"
+    auction_badge_live: "Триває"
     auction_none: "Аукціонів не заплановано"
   divisions:
     collapse_all: "Згорнути всі"

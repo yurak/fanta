@@ -456,6 +456,8 @@
     },
     "dashboard": {
       "auction": "Auction {{number}}",
+      "auction_badge_live": "Live",
+      "auction_badge_sales": "Sales",
       "auction_bids": "Round {{number}}",
       "auction_bids_pending": "Next round opening soon",
       "auction_live": "Live bidding",
@@ -3173,6 +3175,8 @@
     },
     "dashboard": {
       "auction": "Аукціон {{number}}",
+      "auction_badge_live": "Триває",
+      "auction_badge_sales": "Продажі",
       "auction_bids": "Етап {{number}}",
       "auction_bids_pending": "Наступний етап відкриється скоро",
       "auction_live": "Живі торги",

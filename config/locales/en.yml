@@ -225,6 +225,8 @@ en:
     auction_bids_pending: "Next round opening soon"
     auction_live: "Live bidding"
     auction_upcoming: "Planned"
+    auction_badge_sales: "Sales"
+    auction_badge_live: "Live"
     auction_none: "No auction planned"
   divisions:
     collapse_all: "Collapse all"

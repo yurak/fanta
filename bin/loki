@@ -80,8 +80,13 @@ def post_one(ref, expr, opts, from_ms, to_ms)
   end
 
   (r['frames'] || []).map do |f|
+    names = f['schema']['fields'].map { |fl| fl['name'] }
+    columns = names.zip(f['data']['values'] || []).to_h
     value_field = f['schema']['fields'].find { |fl| fl['name'] != 'Time' } || {}
+    # A metric frame is [Time, Value]; a LOG frame is [labels, Time, Line, tsNs, id], so its first
+    # column is a hash of labels and positional access reads the wrong thing. Keep both views.
     { labels: value_field['labels'] || {},
+      columns: columns,
       times: f['data']['values'][0] || [],
       values: f['data']['values'][1] || [] }
   end
@@ -182,8 +187,13 @@ def cmd_tail(args)
   from = parse_moment(flag(args, 'from', '1h'), nil)
   to   = parse_moment(flag(args, 'to', 'now'), nil)
   res = run([['A', selector, { type: 'range', extra: { maxLines: limit } }]], from, to)['A']
-  res.each do |f|
-    f[:times].zip(f[:values]).each { |t, v| puts "#{Time.at(t.to_i / 1_000_000_000).utc.strftime('%F %T')} #{v}" }
+  lines = res.flat_map do |f|
+    times = f[:columns]['Time'] || []
+    body  = f[:columns]['Line'] || []
+    times.zip(body)
+  end
+  lines.sort_by(&:first).each do |t, line|
+    puts "#{Time.at(t.to_i / 1000).utc.strftime('%F %T')} #{line}"
   end
 end
 

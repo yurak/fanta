@@ -156,6 +156,19 @@
   color: #b3252f;
 }
 
+// The auction badges the tour page already wears (nav_panel.scss): gold for the sales window, red
+// for bidding. Solid fills rather than the tinted pairs above, which is also what sets a running
+// auction apart from the lineup badge sitting one row up in the same card.
+.badgeSales {
+  background: #9f6c05;
+  color: #ffffff;
+}
+
+.badgeLive {
+  background: #db0a23;
+  color: #ffffff;
+}
+
 @media (max-width: 768px) {
   .head {
     display: block;

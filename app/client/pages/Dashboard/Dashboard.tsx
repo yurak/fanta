@@ -4,7 +4,7 @@ import Skeleton from "react-loading-skeleton";
 import PageLayout from "@/layouts/PageLayout";
 import EmptyState from "@/ui/EmptyState";
 import { useDashboard } from "@/api/query/useDashboard";
-import { IDashboardAuction, IDashboardRow, IDashboardTour } from "@/interfaces/Dashboard";
+import { AuctionState, IDashboardAuction, IDashboardRow, IDashboardTour } from "@/interfaces/Dashboard";
 import styles from "./Dashboard.module.scss";
 
 const formatDeadline = (iso: string, locale: string) =>
@@ -51,6 +51,19 @@ const auctionState = (auction: IDashboardAuction) =>
     ? "dashboard.auction_bids_pending"
     : `dashboard.auction_${auction.state}`;
 
+// The three states that mean the auction is open RIGHT NOW, which nothing on the card said before:
+// the state line reads much the same whether an auction runs tonight or in February. Colours and
+// wording are the tour page's own auction badges (nav_panel.scss `.auction-badge` / `.live-badge`),
+// so the same auction looks the same wherever the manager meets it — and blind bids and a live
+// auction share one badge here because they share it there. It is deliberately not a traffic light
+// like the lineup badge: the dashboard cannot tell whether this manager has already sold or bid,
+// so it reports the auction, not him.
+const RUNNING_BADGES: Partial<Record<AuctionState, { key: string, style: string }>> = {
+  sales: { key: "dashboard.auction_badge_sales", style: styles.badgeSales },
+  bids: { key: "dashboard.auction_badge_live", style: styles.badgeLive },
+  live: { key: "dashboard.auction_badge_live", style: styles.badgeLive },
+};
+
 const AuctionBlock = ({ auction }: { auction: IDashboardAuction | null }) => {
   const { t, i18n } = useTranslation();
 
@@ -58,6 +71,7 @@ const AuctionBlock = ({ auction }: { auction: IDashboardAuction | null }) => {
 
   // An undated auction is known only by its planned month — say that rather than invent a date.
   const when = auction.deadline ? formatDeadline(auction.deadline, i18n.language) : auction.month;
+  const badge = RUNNING_BADGES[auction.state];
 
   return (
     <a className={styles.block} href={auction.path}>
@@ -77,6 +91,7 @@ const AuctionBlock = ({ auction }: { auction: IDashboardAuction | null }) => {
           </div>
         )}
       </div>
+      {badge && <div className={cn(styles.badge, badge.style)}>{t(badge.key)}</div>}
     </a>
   );
 };
