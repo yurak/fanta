@@ -79,6 +79,21 @@ RSpec.describe User do
     end
   end
 
+  # The column holds a RAILS zone name, and the browser's Intl raises RangeError on one.
+  describe '#iana_time_zone' do
+    it 'translates the stored rails name' do
+      expect(build(:user, time_zone: 'Kyiv').iana_time_zone).to eq('Europe/Kyiv')
+    end
+
+    it 'translates a name that is not a place at all' do
+      expect(build(:user, time_zone: 'Eastern Time (US & Canada)').iana_time_zone).to eq('America/New_York')
+    end
+
+    it 'falls back to the default zone when none is set' do
+      expect(build(:user, time_zone: '').iana_time_zone).to eq('Europe/Kyiv')
+    end
+  end
+
   describe '#can_moderate?' do
     context 'with customer role' do
       it 'returns false' do

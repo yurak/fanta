@@ -19,7 +19,12 @@ Whenever you discover a non-obvious project rule, gotcha, or preferred pattern w
 append it to this list so future sessions don't rediscover it. Keep entries short and specific.
 
 - NEVER run `git commit` or `git push` — the user commits and pushes themselves.
-- Run the test suite and full RuboCop after each task; both must be green.
+- Match the check to what CHANGED, not to the fact that something changed. Ruby or specs →
+  full rspec + full RuboCop. Client code → `npx tsc --noEmit` + eslint on the touched paths.
+  HAML, locales, comments or `bin/*` → only the linter that covers them, if any: no spec touches
+  a layout partial (`spec/views` holds `standings` and `tournaments` and nothing else), so a
+  4-minute suite run after an emoji swap buys nothing. Run the full suite ONCE before handing
+  the work over to be committed, not after every edit of a batch. Whatever ran must be green.
 - i18n: edit `config/locales/{en,ua}.yml`, then run `bundle exec i18n export` to regenerate
   `app/client/locales/locales.json` (it is generated — do not edit it by hand).
 - Bootstrap 4 in manage/legacy views: use `mr-*`/`ml-*` (not `me-*`/`ms-*`), no `gap-*` utility.
@@ -225,14 +230,6 @@ append it to this list so future sessions don't rediscover it. Keep entries shor
   the stdout pipe open, so the pipeline has no EOF even though the inspection finished long ago. It
   reads exactly like a hang on a 700-file repo. Pass `--no-server`, or redirect to a file instead of
   piping.
-- AppSignal's revision option is read from a bare `APP_REVISION` env var — **without** the
-  `APPSIGNAL_` prefix every other option takes (`appsignal/config.rb`, `ENV_STRING_KEYS`). Setting
-  `APPSIGNAL_APP_REVISION` does nothing and fails silently: the config simply keeps `revision: nil`,
-  and you only notice by reading it back on a deployed box. Both AppSignal settings now live in
-  `config/appsignal.yml`, which is ERB-rendered when the gem builds its config — inside its *railtie*
-  initializer, i.e. before `config/initializers/*`, so neither the push key nor the revision can be
-  handed over from an initializer. `Rails.application.credentials` and `Fanta::Release` are both
-  available there.
 - `link_to` does not check the scheme of the href it is given: `link_to 'x', 'javascript:alert(1)'`
   renders that string verbatim into the attribute, so any URL read from the database is a stored XSS
   waiting for the next click. Columns typed into manage forms (`clubs.tm_url`,
@@ -286,3 +283,101 @@ append it to this list so future sessions don't rediscover it. Keep entries shor
   "0 rows" and every league table on the site simply stops moving. League tables froze from
   2026-11-08 to 2026-11-28 this way. When standings look stale, check `Standing.maximum(:updated_at)`
   per tournament before suspecting the cron.
+- Pulling production data is a ONE-COMMAND job: `bin/db_pull` opens the SSH tunnel to RDS, dumps
+  `mantra_production`, drops and recreates `mantra_development`, restores and migrates. `bin/db_push_to_staging`
+  is its counterpart. Both read the RDS host/user/password from `credentials.dig(:db_prod)` (NOT the
+  `:production, :db` key `database.yml` uses) and both hard-code `/opt/homebrew/opt/postgresql@18/bin/` —
+  prod is RDS Postgres 18, so the PATH `pg_dump` (13) and the one on the prod box (14) BOTH refuse it with
+  a server-version mismatch. Never hand-roll a tunnel + `pg_dump`: check `bin/` for a script first.
+- Never leave a one-off `bin/shakapacker` build behind when the dev server (`overmind`, `wp-client`)
+  is what serves the app: Rails prefers the files in `public/entry` over the dev server, and a static
+  build writes only some of them. A Nov-14 `runtime.js` (no HMR, so no `__webpack_require__.h`) next
+  to a freshly built `client-bundle.js` that expects HMR takes EVERY React page down with
+  `Uncaught TypeError: __webpack_require__.h is not a function`, while the Rails-rendered layout
+  around it still paints — so it reads as "the React page is blank", not as a build problem.
+  Restarting the dev server does not help, because the stale files are still on disk. The fix is
+  `rm -rf public/entry && overmind restart wp-client wp-server`.
+- An apt upgrade on prod/staging is `sudo NEEDRESTART_MODE=l DEBIAN_FRONTEND=noninteractive apt-get -y
+  -o Dpkg::Options::=--force-confold -o Dpkg::Options::=--force-confdef upgrade`, never
+  `full-upgrade`/`dist-upgrade`: only plain `upgrade` refuses to install NEW packages, which is the
+  one thing holding `postgresql-client` at 14 instead of pulling 19 from the pgdg repo.
+  `NEEDRESTART_MODE=l` keeps needrestart in list-only mode so nothing is restarted mid-run — the
+  reboot at the end is what picks the changes up. Never run a blanket `apt autoremove`: on staging it
+  proposes removing `libnginx-mod-*` and the geoip packages (orphaned there because staging has no
+  `nginx-extras`, unlike prod), which would take nginx down. Purge specific kernels by name instead.
+- To block one package from a feature SRU, pin the pocket, do NOT `apt-mark hold`: a hold blocks the
+  package entirely, security updates included, and silently defeats unattended-upgrades. prod's
+  `/etc/apt/preferences.d/cloud-init-hold` pins `release a=jammy-updates` to `-1`, which drops the
+  26.1 candidate back to the installed 25.1.4 while `jammy-security` keeps priority 500. Check the
+  result with `apt policy <pkg>` — prod's u-u Allowed-Origins are `${distro_codename}`, `-security`
+  and ESM, NOT `-updates`, so a `-updates`-only pin costs nothing.
+- `dpkg-query -W` lists DEINSTALLED packages too, so it wildly overcounts: prod showed 64 "kernels"
+  of which 3 were installed and 118 rows were config-only leftovers. Filter on
+  `${Status}` = `install ok installed` before believing any count — this is why purging "53 kernel
+  packages" on staging freed 0.4 GB instead of the expected 4 GB (the other 4 GB was `/swapfile`).
+- Both EC2 boxes boot Legacy BIOS, not UEFI (`/sys/firmware/efi` absent, `efibootmgr` refuses), so
+  the `grub-install: warning: EFI variables cannot be set on this system / You will have to complete
+  the GRUB setup manually` that the grub-efi upgrade prints is noise. The real boot path is MBR +
+  `/boot/grub/grub.cfg`; verify a kernel upgrade by reading the first `menuentry` there
+  (`GRUB_DEFAULT=0`) and confirming `/boot/initrd.img-<new>` was just regenerated.
+- There is NO out-of-band access to either box: no IAM instance role, no aws CLI installed, local
+  `aws sts get-caller-identity` has no credentials, and although `snap.amazon-ssm-agent` is active on
+  both, it registers on neither (prod: "instance management role is not configured for account";
+  staging: "no valid credentials could be retrieved for ec2 identity"). Only the EC2 serial console
+  is left, so EBS snapshots before risky work are the USER's job in the console, not something a
+  session can automate.
+- Waiting for a box to come back after `reboot` cannot be a bare retry loop: once sshd stops, SSH
+  answers "connection refused" INSTANTLY, so `ConnectTimeout` never applies and 40 attempts burn
+  through in 16 seconds. The loop needs a real `sleep` between tries (run it with Bash
+  `run_in_background` — a foreground `sleep` is blocked by the harness) and must key on `uptime -s`
+  CHANGING, not on SSH merely answering: polling too early also gets a successful login to the box
+  that has not gone down yet. Prod took 52 s, staging 28 s.
+- Prod and staging drive SEPARATE Telegram bots, and the names lie: production is
+  `@mantra_football_bot` (id 5431897914, webhook `mantrafootball.org`), staging is
+  `@mantra_prod_bot` (id 5354010700, webhook `staging.mantrafootball.org`). The token comes from
+  `credentials.dig(Rails.env, :telegram, :bot)` (`config/initializers/telegram_bot.rb`), so the
+  environment alone decides which bot a task hits — "prod" in the staging bot's handle is the trap,
+  and only `Telegram.bots[:default].get_me` tells them apart. Deploying does NOT touch either: there
+  is no Telegram hook in `config/deploy.rb`, so `rake telegram:set_commands` is a manual step after
+  any deploy that changes `COMMAND_MENU`. Skipping it does not break the command — the webhook
+  answers a known command whether or not it is listed; the menu only governs what Telegram offers
+  beside the input box. The task REPLACES the whole list per language rather than merging (staging
+  had drifted to a lone `register` and an empty `uk` list), so one run also re-syncs the rest.
+- `bin/db_push_to_staging` has three traps baked into it now, all found on 2026-12-10. Passenger
+  keeps a connection to `mantra_staging` open, so the bare `DROP DATABASE` the script used to run
+  dies with `is being accessed by other users` — nginx must be STOPPED first and leftover backends
+  terminated with `pg_terminate_backend`, and nginx must come back up from a trap so a failed
+  restore does not leave staging dark. The restore runs against RDS over the network and takes
+  HOURS (2h40m for an 800 MB dump, versus 51s for the same dump into a local database via
+  `bin/db_pull`) — do NOT size the wait off the local figure — so it is launched detached with
+  `( setsid nohup ... & )` and followed through a log file; backgrounding an `a && b && c` chain
+  with a bare `&` backgrounds the WHOLE chain, which is why the subshell is there. `ON_ERROR_STOP`
+  is deliberately 0: aborting three hours of work on the first complaint leaves a half-populated
+  database, so errors are counted afterwards instead and any at all skips the migration step.
+  The script now runs `rails db:migrate` at the end (`SKIP_MIGRATE=1` opts out) — `bin/db_pull`
+  always did, and the asymmetry was a real trap whenever staging ran a branch ahead of prod.
+  Report the schema with `rails db:version`, not a `rails runner` one-liner: the nested quoting
+  does not survive the ssh + heredoc trip, and `connection.migration_context` was removed in
+  Rails 8.1.
+- The SofaScore importer (`public/sofascore.user.js` → `Api::Sofascore::MatchesController`) is a
+  two-step ingest, and the steps are minutes apart: `#index` lists a round's `source_match_id`s,
+  then the userscript posts each match back and `#create` injects into whatever round that match
+  belongs to WHEN THE POST ARRIVES. On 2026-12-07 an admin reassigned a rescheduled UPL fixture 23
+  seconds before its post landed, and 31 round players were written into a round scheduled for
+  June — HTTP 200, nothing logged, found days later as inflated season averages in
+  `player_season_stats`. `#create` therefore REQUIRES `tournament_round_id` (the round the caller
+  listed) and answers `409 round_moved`, naming the round it moved to, when they differ; a payload
+  without one is `400 round_required`. Keep the two in step: a server deploy ahead of a re-installed
+  userscript fails every import loudly, which is the intended direction. Scores that did land in the
+  wrong round leave no trace in `tournament_matches` — look for `round_players` whose club has no
+  FINISHED match in that round.
+- A Loki `unwrap` range aggregation MUST carry its own `by (...)` (or sit inside `avg()`/`sum()`):
+  `| logfmt` promotes EVERY field of a lograge line to a label (`path`, `user_id`, `allocations`,
+  `status`, `db`, `view`...), so `quantile_over_time(0.95, ... | unwrap duration [5m])` groups by all
+  of them and dies on `maximum number of series (500) reached`. The limit is per query, so one broken
+  target blanks only its own panel and the rest of the dashboard looks fine — that is how the Spread
+  panel of `config/grafana/slow_requests.json` shipped empty. Validate a dashboard by POSTing each
+  target to `/api/ds/query` before importing it, not by eyeballing the result. Reading Loki needs a
+  Grafana SERVICE ACCOUNT token (`~/.config/grafana/sa_token`, stack `jadechimney1698.grafana.net`,
+  datasource uid `grafanacloud-logs`), which also covers `/api/dashboards/db`; the Cloud Portal
+  access-policy token in `/etc/default/alloy` is `logs:write` only and answers `401 invalid scope`.

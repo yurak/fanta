@@ -1,0 +1,290 @@
+{
+  "uid": "fanta-slow-requests",
+  "title": "Fanta — request latency by layer",
+  "description": "Level 1 of docs/MONITORING.md: which endpoint is slow, and whether the time is database, view rendering or Ruby. Built entirely from the lograge lines already shipped to Loki — no instrumentation.",
+  "tags": ["fanta", "performance"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 2,
+  "refresh": "5m",
+  "time": { "from": "now-6h", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "ds",
+        "label": "Loki data source",
+        "type": "datasource",
+        "query": "loki",
+        "current": {},
+        "hide": 0
+      },
+      {
+        "name": "controller",
+        "label": "Controller (regex)",
+        "type": "textbox",
+        "query": ".*",
+        "current": { "text": ".*", "value": ".*" },
+        "hide": 0
+      },
+      {
+        "name": "action",
+        "label": "Action (regex)",
+        "type": "textbox",
+        "query": ".*",
+        "current": { "text": ".*", "value": ".*" },
+        "hide": 0
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "p95 duration by endpoint (top 10)",
+      "description": "Who is slow. p95 rather than the mean: the mean hides exactly the requests worth looking at — SlotsController#index sat at a 120 ms median with a 2.6 s p95.",
+      "datasource": { "type": "loki", "uid": "${ds}" },
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": { "drawStyle": "line", "lineWidth": 1, "fillOpacity": 0, "showPoints": "never" }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "table", "placement": "right", "calcs": ["max", "mean"] },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "loki", "uid": "${ds}" },
+          "queryType": "range",
+          "expr": "topk(10, quantile_over_time(0.95, {app=\"fanta\", stream=\"rails\"} | logfmt | __error__=\"\" | duration != \"\" | unwrap duration [5m]) by (controller, action))",
+          "legendFormat": "{{controller}}#{{action}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "Endpoints over the selected range",
+      "description": "Total time burned is count x duration — the column that says where optimisation pays. ToursController#show is fast per request and still the biggest consumer of server time.",
+      "datasource": { "type": "loki", "uid": "${ds}" },
+      "gridPos": { "h": 11, "w": 24, "x": 0, "y": 9 },
+      "fieldConfig": {
+        "defaults": { "unit": "ms", "custom": { "align": "right" } },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "total_s" },
+            "properties": [{ "id": "unit", "value": "s" }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "requests" },
+            "properties": [{ "id": "unit", "value": "short" }]
+          }
+        ]
+      },
+      "options": {
+        "sortBy": [{ "displayName": "total_s", "desc": true }],
+        "footer": { "show": false }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "loki", "uid": "${ds}" },
+          "queryType": "instant",
+          "expr": "sum by (controller, action) (sum_over_time({app=\"fanta\", stream=\"rails\"} | logfmt | __error__=\"\" | duration != \"\" | unwrap duration [$__range])) / 1000"
+        },
+        {
+          "refId": "B",
+          "datasource": { "type": "loki", "uid": "${ds}" },
+          "queryType": "instant",
+          "expr": "sum by (controller, action) (count_over_time({app=\"fanta\", stream=\"rails\"} | logfmt | __error__=\"\" | duration != \"\" [$__range]))"
+        },
+        {
+          "refId": "C",
+          "datasource": { "type": "loki", "uid": "${ds}" },
+          "queryType": "instant",
+          "expr": "quantile_over_time(0.50, {app=\"fanta\", stream=\"rails\"} | logfmt | __error__=\"\" | duration != \"\" | unwrap duration [$__range]) by (controller, action)"
+        },
+        {
+          "refId": "D",
+          "datasource": { "type": "loki", "uid": "${ds}" },
+          "queryType": "instant",
+          "expr": "quantile_over_time(0.95, {app=\"fanta\", stream=\"rails\"} | logfmt | __error__=\"\" | duration != \"\" | unwrap duration [$__range]) by (controller, action)"
+        },
+        {
+          "refId": "E",
+          "datasource": { "type": "loki", "uid": "${ds}" },
+          "queryType": "instant",
+          "expr": "max_over_time({app=\"fanta\", stream=\"rails\"} | logfmt | __error__=\"\" | duration != \"\" | unwrap duration [$__range]) by (controller, action)"
+        },
+        {
+          "refId": "F",
+          "datasource": { "type": "loki", "uid": "${ds}" },
+          "queryType": "instant",
+          "expr": "avg_over_time({app=\"fanta\", stream=\"rails\"} | logfmt | __error__=\"\" | db != \"\" | unwrap db [$__range]) by (controller, action)"
+        }
+      ],
+      "transformations": [
+        { "id": "merge", "options": {} },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": { "Time": true },
+            "renameByName": {
+              "Value #A": "total_s",
+              "Value #B": "requests",
+              "Value #C": "p50",
+              "Value #D": "p95",
+              "Value #E": "max",
+              "Value #F": "avg_db"
+            },
+            "indexByName": {
+              "controller": 0,
+              "action": 1,
+              "requests": 2,
+              "p50": 3,
+              "p95": 4,
+              "max": 5,
+              "avg_db": 6,
+              "total_s": 7
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Layer split — $controller#$action",
+      "description": "The point of this dashboard. db and view come straight from lograge; ruby is the remainder, duration - db - view, i.e. the controller, serializers and anything done in memory. Averages, not quantiles: an average is linear, so avg(duration) - avg(db) - avg(view) is exactly avg(duration - db - view). Subtracting p95s would not mean anything.",
+      "datasource": { "type": "loki", "uid": "${ds}" },
+      "gridPos": { "h": 10, "w": 14, "x": 0, "y": 20 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 60,
+            "stacking": { "mode": "normal", "group": "A" },
+            "showPoints": "never"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "db" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "view" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "orange" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "ruby" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "blue" } }]
+          }
+        ]
+      },
+      "options": {
+        "legend": { "displayMode": "table", "placement": "bottom", "calcs": ["mean", "max"] },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "loki", "uid": "${ds}" },
+          "queryType": "range",
+          "expr": "avg(avg_over_time({app=\"fanta\", stream=\"rails\"} | logfmt | __error__=\"\" | controller=~\"$controller\" | action=~\"$action\" | db != \"\" | unwrap db [5m]))",
+          "legendFormat": "db"
+        },
+        {
+          "refId": "B",
+          "datasource": { "type": "loki", "uid": "${ds}" },
+          "queryType": "range",
+          "expr": "avg(avg_over_time({app=\"fanta\", stream=\"rails\"} | logfmt | __error__=\"\" | controller=~\"$controller\" | action=~\"$action\" | view != \"\" | unwrap view [5m]))",
+          "legendFormat": "view"
+        },
+        {
+          "refId": "C",
+          "datasource": { "type": "loki", "uid": "${ds}" },
+          "queryType": "range",
+          "expr": "avg(avg_over_time({app=\"fanta\", stream=\"rails\"} | logfmt | __error__=\"\" | controller=~\"$controller\" | action=~\"$action\" | duration != \"\" | unwrap duration [5m])) - avg(avg_over_time({app=\"fanta\", stream=\"rails\"} | logfmt | __error__=\"\" | controller=~\"$controller\" | action=~\"$action\" | db != \"\" | unwrap db [5m])) - avg(avg_over_time({app=\"fanta\", stream=\"rails\"} | logfmt | __error__=\"\" | controller=~\"$controller\" | action=~\"$action\" | view != \"\" | unwrap view [5m]))",
+          "legendFormat": "ruby"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Spread — $controller#$action",
+      "description": "p50 against p95 and max. A wide gap is two code paths rather than variance: SlotsController#index branched on tour.eurocup? and served 1000+ players on one of them. Narrow the controller/action boxes above — left at .* this draws every endpoint three times over. The `by (controller, action)` is not cosmetic: without it the unwrapped range aggregation groups by every label logfmt extracted (path, user_id, allocations, status...) and Loki refuses the query at 500 series.",
+      "datasource": { "type": "loki", "uid": "${ds}" },
+      "gridPos": { "h": 10, "w": 10, "x": 14, "y": 20 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": { "drawStyle": "line", "lineWidth": 1, "fillOpacity": 0, "showPoints": "never" }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "table", "placement": "bottom", "calcs": ["mean", "max"] },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "loki", "uid": "${ds}" },
+          "queryType": "range",
+          "expr": "quantile_over_time(0.50, {app=\"fanta\", stream=\"rails\"} | logfmt | __error__=\"\" | controller=~\"$controller\" | action=~\"$action\" | duration != \"\" | unwrap duration [5m]) by (controller, action)",
+          "legendFormat": "{{controller}}#{{action}} p50"
+        },
+        {
+          "refId": "B",
+          "datasource": { "type": "loki", "uid": "${ds}" },
+          "queryType": "range",
+          "expr": "quantile_over_time(0.95, {app=\"fanta\", stream=\"rails\"} | logfmt | __error__=\"\" | controller=~\"$controller\" | action=~\"$action\" | duration != \"\" | unwrap duration [5m]) by (controller, action)",
+          "legendFormat": "{{controller}}#{{action}} p95"
+        },
+        {
+          "refId": "C",
+          "datasource": { "type": "loki", "uid": "${ds}" },
+          "queryType": "range",
+          "expr": "max_over_time({app=\"fanta\", stream=\"rails\"} | logfmt | __error__=\"\" | controller=~\"$controller\" | action=~\"$action\" | duration != \"\" | unwrap duration [5m]) by (controller, action)",
+          "legendFormat": "{{controller}}#{{action}} max"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "p95 object allocations by endpoint (top 10)",
+      "description": "GC pressure, free of charge: lograge logs allocations per request. A request that is slow in ruby with a high allocation count is churning objects, which tracing will not show you.",
+      "datasource": { "type": "loki", "uid": "${ds}" },
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 30 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": { "drawStyle": "line", "lineWidth": 1, "fillOpacity": 0, "showPoints": "never" }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "table", "placement": "right", "calcs": ["max"] },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "loki", "uid": "${ds}" },
+          "queryType": "range",
+          "expr": "topk(10, quantile_over_time(0.95, {app=\"fanta\", stream=\"rails\"} | logfmt | __error__=\"\" | allocations != \"\" | unwrap allocations [5m]) by (controller, action))",
+          "legendFormat": "{{controller}}#{{action}}"
+        }
+      ]
+    }
+  ]
+}

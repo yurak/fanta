@@ -32,8 +32,6 @@ gem 'mutex_m'
 gem 'puma', '~> 6.0'
 gem 'rails_admin', '~> 3.3'
 gem 'rollbar'
-
-gem "appsignal"
 gem 'rails-i18n', '~> 8.0'
 gem 'rb-readline'
 gem 'aws-sdk-s3', require: false

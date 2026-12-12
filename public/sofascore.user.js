@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MantraFootball — SofaScore round importer
 // @namespace    mantrafootball
-// @version      1.3.0
+// @version      1.4.0
 // @description  Fetches SofaScore event + lineups + incidents JSON from the browser and sends a whole round to MantraFootball (bypasses the server-side block).
 // @match        https://www.sofascore.com/*
 // @connect      www.sofascore.com
@@ -24,6 +24,13 @@
  *   "uniqueTournament-season" pair (kept in the tournament's sofa_number, e.g. UPL 2026/27
  *   = 218-97214), reads that round from SofaScore, fetches lineups + incidents per match,
  *   posts everything back, and Mantra injects the scores automatically.
+ *
+ *   That round id is sent back with every match, and Mantra refuses the match with 409
+ *   "round_moved" if it no longer belongs to it -- a fixture rescheduled between the list
+ *   and the post would otherwise have its scores injected into whatever round it was moved
+ *   to. The error names the round it went to; import that one instead. A server that
+ *   answers 400 "round_required" is newer than this script: re-install it from
+ *   <MANTRA_BASE>/sofascore.user.js.
  *
  * What each source gives Mantra:
  *   round     — the event of each match: final score and whether it is finished
@@ -82,7 +89,7 @@ async function fetchOptionalText(url) {
   }
 }
 
-async function importMatch(sofaId, event) {
+async function importMatch(sofaId, event, roundId) {
   if (!event) throw new Error(`event ${sofaId} is not in that round on SofaScore`);
 
   const baseData = JSON.stringify({ event });
@@ -95,6 +102,7 @@ async function importMatch(sofaId, event) {
     headers: { "X-Ingest-Token": INGEST_TOKEN, "Content-Type": "application/json" },
     data: JSON.stringify({
       sofascore_id: sofaId,
+      tournament_round_id: roundId,
       base_data: baseData,
       lineups_data: lineupsData,
       incidents_data: incidentsData,
@@ -104,12 +112,12 @@ async function importMatch(sofaId, event) {
 }
 
 async function importRound() {
-  const roundId = prompt("Mantra tournament_round id for this UPL round:");
+  const roundId = prompt("Mantra tournament_round id for this UPL round:")?.trim();
   if (!roundId) return;
 
   let mantra;
   try {
-    mantra = await mantraRound(roundId.trim());
+    mantra = await mantraRound(roundId);
   } catch (e) {
     alert(`Could not read round from Mantra:\n${e.message}`);
     return;
@@ -136,7 +144,7 @@ async function importRound() {
   const results = [];
   for (const sofaId of sofaIds) {
     try {
-      results.push(await importMatch(sofaId, events.get(String(sofaId))));
+      results.push(await importMatch(sofaId, events.get(String(sofaId)), roundId));
     } catch (e) {
       results.push({ sofaId, status: "error", body: e.message });
     }

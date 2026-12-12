@@ -66,23 +66,50 @@ lower-risk early wins; the write-critical/real-time ones (lineup, auction) booke
     paginates arrays; preload `club_transfers` before slicing to avoid N+1); move to a SQL scope only if
     the full-list perf becomes a problem. ~0.5–1 day.
 
-## No detailed plan yet
+11. **Monitoring: put something back in place** — see [MONITORING.md](MONITORING.md)
+    Stage 1 shipped 2026-12-11 — do not rebuild it: `config/grafana/slow_requests.json` is live on
+    the Grafana stack and `bin/loki` reads the same data from the shell, 14 days deep where logrotate
+    keeps three. The §7 latency baseline is measured from it. What is still missing is everything that
+    watches for *failure*, and it stays cheap — the next stage is 16 `curl` calls. The AppSignal gem
+    was removed 2026-12-11; Rollbar still answers every report with `429 "This account has been
+    deactivated"`, and there is no cron, front-end or uptime monitoring at all. Rollbar's gem stays
+    for now because its six call sites are the only structured error reporting in the codebase and
+    they sit on exactly the silent-failure paths below — `Scores::ScrapeAlert` is the alarm for the
+    scrape failure that caused the standings freeze, and it is currently wired to a dead account. The audit found the gaps
+    are not in error tracking — prod raises a handful of exceptions a day and 474 5xx in 14 days, 472
+    of them one reboot — but in the two categories a server-side exception tracker structurally cannot
+    see: silent job failures (the 20-day standings freeze, which exited 0 every run) and client-side
+    failures (the blank-React-page incident, served as HTTP 200 throughout). Remaining, cheapest first:
+    (1) Healthchecks.io check-ins for the 16 cron entries, free tier covers 20; (2) Sentry Developer,
+    front end first — it is the only option on the list that sees browser errors; (3) repoint the six
+    `Rollbar.error`/`warning` call sites at it and drop that gem too. Total $0/mo. Note for sizing: at
+    6.6M requests/month, full Sentry tracing does not fit the 5M-span quota on *any* plan, so tracing
+    must go through `traces_sampler` — 100% on known-slow endpoints, 1–2% background.
 
-- **AppSignal: regain the account, or drop the gem** — nobody here can open the dashboard; it was
-  wired up by a developer who has since left, and a push API key grants no read access, so it cannot
-  be used to get in. **The agent is switched off in every environment since 2026-11-25**
-  (`config/appsignal.yml`, `active: false`), because the key we hold is not merely unread but
-  *rejected*: production logged `API token for push api cannot be authorized` 1484 times in half a
-  day — once every 30 seconds — into `log/appsignal.log`, on a disk that is 81% full. So nothing has
-  been delivered for a long time and the only thing the gem was still producing was noise; Rollbar
-  covers the errors.
-  **The key is burnt either way**: it sat in plain text in `config/appsignal.yml` from
-  `3466fb7 Release 5.0.0` until 2026-11-24, so it is in every clone's history. Moving it into
-  credentials stopped the leak growing but cannot undo it, and it cannot be rotated without the
-  dashboard. Decide: recover the account (appsignal.com, password reset on whichever address its
-  weekly reports arrive at) and issue a fresh key, or remove the gem, `config/appsignal.yml`, the
-  `appsignal/capistrano` line in Capfile and the credentials entry. The revision line in
-  `config/appsignal.yml` goes with it; nothing else references `Fanta::Release` for AppSignal.
+12. **Page render: cache the chrome, stop rendering every page twice** — see
+    [MONITORING.md](MONITORING.md) §7, `ToursController#show: diagnosed`
+    Not started. `ToursController#show` is the biggest consumer of server time in the app — 1.06M
+    requests and 66 hours per fortnight, 48% of it view rendering — and the measurement says the time
+    is in two places, neither of them SQL. Every page builds the desktop layout *and* the mobile one
+    (`show.html.haml` plus `_mob_show`), ships both and hides one in CSS: the second copy is 20% of
+    render time on a mantra tour and 28% on a fanta one. And the navigation chrome (`_left_nav`,
+    `_right_nav`, `_mob_header`) is 42 ms of the 87 ms a mantra round spends rendering — identical for
+    every viewer of a league, and on *every* page, so the same cost sits inside `LeaguesController#show`,
+    `LineupsController#show` and `MatchesController#show`, another 199,000 seconds per fortnight.
+    There is no fragment caching anywhere in `app/views` and `config.cache_store` is commented out in
+    both environments. Order: (1) cache the chrome, keyed by user+league — it pays on all four
+    endpoints at once and survives both migrations below; (2) cache `standings/_table` and
+    `_stats_section` on the league's `max(updated_at)`; (3) settle the cache store — the file store
+    works on prod's 16G disk, Solid Cache gives a shared one with no new infrastructure; (4) remove the
+    duplicate render; (5) fix `LeaguesHelper#user_team_by_league`, which never caches a `nil` and
+    ignores its `league` argument (the nil costs 7 queries and no measurable time — do it for the
+    argument bug, not for speed). Rough estimate for 1 and 4 together: half the view time, ~45 ms off a
+    193 ms median, ~15 of the 66 hours. **Estimate, not a measurement.**
+    Overlaps on purpose with item 2 (Viewport Migration retires the separate mobile DOM) and item 8
+    (the React rewrite retires the HAML entirely) — but both are weeks away and the caching in steps
+    1–3 is independent of either, so it is not work that gets thrown away.
+
+## No detailed plan yet
 
 - **ТаТоТаке leagues: their own slug and a place on the divisions page** — `tournaments.slug_suffix` is
   per *tournament*, so every league inside Ukraine (15) now mints `_ua`, including the ТаТоТаке ones

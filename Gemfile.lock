@@ -88,8 +88,6 @@ GEM
       public_suffix (>= 2.0.2, < 8.0)
     airbrussh (1.4.1)
       sshkit (>= 1.6.1, != 1.7.0)
-    appsignal (3.12.6)
-      rack
     ast (2.4.3)
     audited (5.8.0)
       activerecord (>= 5.2, < 8.2)
@@ -574,7 +572,6 @@ PLATFORMS
 
 DEPENDENCIES
   active_model_serializers (~> 0.10.0)
-  appsignal
   audited (~> 5.8)
   aws-sdk-s3
   base64

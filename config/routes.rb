@@ -135,6 +135,8 @@ Rails.application.routes.draw do
 
   get 'leaderboard', to: 'leaderboard#index'
 
+  get 'dashboard', to: 'dashboard#index'
+
   resources :player_bids, only: [:update]
 
   resources :match_players, only: [] do
@@ -206,6 +208,7 @@ Rails.application.routes.draw do
       get :stats_export, on: :collection
     end
     get 'leaderboard', to: 'leaderboard#index'
+    get 'dashboard', to: 'dashboard#show'
     namespace :sofascore do
       resources :matches, only: [:index, :create]
     end

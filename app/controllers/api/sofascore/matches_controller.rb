@@ -17,8 +17,9 @@ module Api
       end
 
       def create
-        match = TournamentMatch.find_by(source_match_id: params[:sofascore_id].to_s.presence)
+        return render(json: { error: 'round_required' }, status: :bad_request) unless expected_round_id
         return render(json: { error: 'match_not_found' }, status: :not_found) unless match
+        return render(json: moved_error, status: :conflict) unless match.tournament_round_id == expected_round_id
 
         match.update!(base_data: params[:base_data], lineups_data: params[:lineups_data], incidents_data: params[:incidents_data])
         Scores::Injectors::SofascoreMatch.call(match)
@@ -27,6 +28,21 @@ module Api
       end
 
       private
+
+      def match
+        return @match if defined?(@match)
+
+        @match = TournamentMatch.find_by(source_match_id: params[:sofascore_id].to_s.presence)
+      end
+
+      def expected_round_id
+        @expected_round_id ||= params[:tournament_round_id].presence&.to_i
+      end
+
+      def moved_error
+        { error: 'round_moved', expected_tournament_round_id: expected_round_id,
+          tournament_round_id: match.tournament_round_id }
+      end
 
       def authenticate_ingest!
         return if valid_token?
