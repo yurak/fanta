@@ -19,7 +19,12 @@ Whenever you discover a non-obvious project rule, gotcha, or preferred pattern w
 append it to this list so future sessions don't rediscover it. Keep entries short and specific.
 
 - NEVER run `git commit` or `git push` — the user commits and pushes themselves.
-- Run the test suite and full RuboCop after each task; both must be green.
+- Match the check to what CHANGED, not to the fact that something changed. Ruby or specs →
+  full rspec + full RuboCop. Client code → `npx tsc --noEmit` + eslint on the touched paths.
+  HAML, locales, comments or `bin/*` → only the linter that covers them, if any: no spec touches
+  a layout partial (`spec/views` holds `standings` and `tournaments` and nothing else), so a
+  4-minute suite run after an emoji swap buys nothing. Run the full suite ONCE before handing
+  the work over to be committed, not after every edit of a batch. Whatever ran must be green.
 - i18n: edit `config/locales/{en,ua}.yml`, then run `bundle exec i18n export` to regenerate
   `app/client/locales/locales.json` (it is generated — do not edit it by hand).
 - Bootstrap 4 in manage/legacy views: use `mr-*`/`ml-*` (not `me-*`/`ms-*`), no `gap-*` utility.
