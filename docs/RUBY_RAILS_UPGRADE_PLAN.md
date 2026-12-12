@@ -391,6 +391,11 @@ with its own rollback.
    change and finally `load_defaults 8.1` + deleting the checklist file are still pending.
 5. **Phases 7 and 8** — disk, then the OS by replacing the instance. Size the new box with the
    *new* memory figures (see phase 5), not the ones in the audit above.
-6. **Housekeeping, once a rollback is off the table** (give it a week): drop
-   `shared/bundle/ruby/3.0.0` and `3.2.0` (~600 M) and eventually `ruby-3.2.2` itself. The stale
-   `newrelic_agent.log` on staging can go at the same time — the gem is long gone.
+6. **Housekeeping.** `shared/bundle/ruby/3.0.0` and `3.2.0` were dropped on 2026-12-13: 886 M, which
+   took production from 3.1 G free to 4.0 G. Nothing referenced them — every release carries
+   `BUNDLE_PATH: shared/bundle` and Bundler picks the subdirectory by the running Ruby's ABI, so a
+   rollback to any kept release still resolves to `3.4.0`.
+   **`ruby-3.2.2` itself stays, deliberately, as insurance** — do not remove it without asking. It
+   is what makes the one remaining rollback shape possible: reverting a release *together with*
+   `passenger_ruby`. That path also needs a `bundle install` under 3.2 now that its bundle is gone.
+   The stale `newrelic_agent.log` on staging is still there — the gem is long gone.

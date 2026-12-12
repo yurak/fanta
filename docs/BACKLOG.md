@@ -8,7 +8,8 @@
    Rails 8.1.4 and Ruby 3.4.13 are live on production (2026-11-24), and Passenger is on 6.2.2
    (2026-11-28). What is left is Node 20.10 → 24 and Ubuntu 22.04 → 24.04; Node 20 went out of
    support 2026-04-30. Do Node first and the OS last, by replacing the instance rather than
-   upgrading it in place: the box holds only 125 M of real state, and its 16 G disk has 3.0 G free,
+   upgrading it in place: the box holds only 125 M of real state, and its 16 G disk has 4.0 G free (3.0 G before the
+   stale bundles went on 2026-12-13),
    which is no place to attempt a release upgrade.
 
 2. **Viewport Migration** (mobile-first)
@@ -79,10 +80,20 @@ lower-risk early wins; the write-critical/real-time ones (lineup, auction) booke
     are not in error tracking — prod raises a handful of exceptions a day and 474 5xx in 14 days, 472
     of them one reboot — but in the two categories a server-side exception tracker structurally cannot
     see: silent job failures (the 20-day standings freeze, which exited 0 every run) and client-side
-    failures (the blank-React-page incident, served as HTTP 200 throughout). Remaining, cheapest first:
-    (1) Healthchecks.io check-ins for the 16 cron entries, free tier covers 20; (2) Sentry Developer,
-    front end first — it is the only option on the list that sees browser errors; (3) repoint the six
-    `Rollbar.error`/`warning` call sites at it and drop that gem too. Total $0/mo. Note for sizing: at
+    failures (the blank-React-page incident, served as HTTP 200 throughout).
+    Stage 2 shipped 2026-12-12: all 16 cron jobs ping Healthchecks.io after they run, carrying their
+    exit status (`config/schedule.rb`). **Two follow-ups are owed on it.**
+    *After 2026-12-20*, set each check's grace from its own ping history — the periods were
+    calculated from the crontab, but the grace values are estimates, since nobody has measured how
+    long any of these jobs takes. A week of pings makes that a measurement instead; the table and the
+    reasoning are in `docs_local/HEALTHCHECKS_SETUP.md`.
+    And teach `standings:refresh` and `tours:live_inject` to exit non-zero when they do nothing —
+    an exit code catches "did not run" and "crashed" but not "ran and did nothing", which is the
+    failure that froze the tables for 20 days. Until then those two green checks mean only that the
+    process started.
+    Remaining after that, cheapest first: (1) Sentry Developer, front end first — it is the only
+    option on the list that sees browser errors; (2) repoint the six `Rollbar.error`/`warning` call
+    sites at it and drop that gem too. Total $0/mo. Note for sizing: at
     6.6M requests/month, full Sentry tracing does not fit the 5M-span quota on *any* plan, so tracing
     must go through `traces_sampler` — 100% on known-slow endpoints, 1–2% background.
 

@@ -19,6 +19,12 @@ Whenever you discover a non-obvious project rule, gotcha, or preferred pattern w
 append it to this list so future sessions don't rediscover it. Keep entries short and specific.
 
 - NEVER run `git commit` or `git push` — the user commits and pushes themselves.
+- Commit messages are a SUBJECT LINE ONLY — no body, no bullet list, no trailer. Imperative,
+  short, sentence case, as the existing history reads. The reasoning belongs in the code as a
+  comment, or in `docs/`, where it is read; nobody goes looking for it in `git log`.
+- Working notes go in `docs_local/`, which is gitignored: lists being worked through, one-off
+  findings, anything true only until it is dealt with. `docs/` is for what the project keeps.
+  A fresh clone has no `docs_local/`, so nothing may depend on a file being there.
 - Match the check to what CHANGED, not to the fact that something changed. Ruby or specs →
   full rspec + full RuboCop. Client code → `npx tsc --noEmit` + eslint on the touched paths.
   HAML, locales, comments or `bin/*` → only the linter that covers them, if any: no spec touches
