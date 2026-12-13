@@ -249,6 +249,13 @@ append it to this list so future sessions don't rediscover it. Keep entries shor
   the value into an attribute on the element instead (`pattern`, `minlength`, `data-*`) and have the
   script read it back off the DOM — the signup form's email check does this, and it also removes the
   second copy of the rule.
+- `config.load_defaults 8.1` turns **YJIT on outside development and test** (`self.yjit =
+  !Rails.env.local?`), and that line is NOT in the `new_framework_defaults_8_1.rb` checklist
+  Rails generates — reading the file is not enough to know what the switch does. It is a no-op
+  today because production's Ruby is built without it (`ruby 3.4.13 +PRISM`, no `+YJIT`; RVM
+  needs `--enable-yjit` and Rust at build time). Rebuild or replace that Ruby — the Ubuntu
+  upgrade replaces the instance — and YJIT switches itself on in production, silently, with
+  its own memory appetite. Decide then, do not discover it.
 - Which build is running comes from `Fanta::Release` (`config/release.rb`): `VERSION` is the human
   release number, bumped by hand in the release PR of the same name, and `REVISION` is the SHA
   Capistrano writes into every release directory. The SHA is the one to trust — nothing maintains it

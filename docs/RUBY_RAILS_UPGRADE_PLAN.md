@@ -386,9 +386,13 @@ with its own rollback.
    CI is already on 24, the servers are not, and nobody has run `yarn install` under 24 against
    this dependency set. Safer than Ruby was, though: a tarball swap in `/usr/local` that can be
    verified *before* any deploy, with no equivalent of the deploy/`passenger_ruby` window.
-4. **Rails 8.1 framework defaults, steps 2–4.** Only 0 and 1 shipped (`render_tracker`,
-   `remove_hidden_field_autocomplete`); the redirect and finder-order guards, the JSON escaping
-   change and finally `load_defaults 8.1` + deleting the checklist file are still pending.
+4. ~~**Rails 8.1 framework defaults.**~~ Done 2026-12-13: `load_defaults 8.1` is set and
+   `new_framework_defaults_8_1.rb` is gone. All six defaults verified active from a booted
+   environment rather than from the diff. Checked before flipping: no controller does a relative
+   `redirect_to`, no view puts JSON into a script context, and the finder-order guard only bites
+   models with no primary key. The switch also sets `yjit = !Rails.env.local?`, which the generated
+   checklist does not mention — see CLAUDE.md; it is a no-op until production's Ruby is built with
+   YJIT, which the instance replacement in phase 8 would do.
 5. **Phases 7 and 8** — disk, then the OS by replacing the instance. Size the new box with the
    *new* memory figures (see phase 5), not the ones in the audit above.
 6. **Housekeeping.** `shared/bundle/ruby/3.0.0` and `3.2.0` were dropped on 2026-12-13: 886 M, which
