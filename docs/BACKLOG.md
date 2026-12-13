@@ -87,10 +87,12 @@ lower-risk early wins; the write-critical/real-time ones (lineup, auction) booke
     calculated from the crontab, but the grace values are estimates, since nobody has measured how
     long any of these jobs takes. A week of pings makes that a measurement instead; the table and the
     reasoning are in `docs_local/HEALTHCHECKS_SETUP.md`.
-    And teach `standings:refresh` and `tours:live_inject` to exit non-zero when they do nothing —
-    an exit code catches "did not run" and "crashed" but not "ran and did nothing", which is the
-    failure that froze the tables for 20 days. Until then those two green checks mean only that the
-    process started.
+    Both tasks were taught to fail on 2026-12-13: `standings:refresh` exits non-zero when it writes
+    0 rows across every tournament (one zero is normal — a national tournament has no clubs to
+    place), and `tours:live_inject` when the source answered for none of the matches in the live
+    window. **One silent shape is still uncovered**: the source answers and we write nothing anyway,
+    which is what `skip_round_check` being off does. `with_data` means "the page came back", not "a
+    score changed", and separating those needs the injector to report its writes.
     Remaining after that, cheapest first: (1) Sentry Developer, front end first — it is the only
     option on the list that sees browser errors; (2) repoint the six `Rollbar.error`/`warning` call
     sites at it and drop that gem too. Total $0/mo. Note for sizing: at
