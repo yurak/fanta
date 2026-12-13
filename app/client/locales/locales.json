@@ -454,6 +454,30 @@
     "common": {
       "loading": "Loading…"
     },
+    "dashboard": {
+      "auction": "Auction {{number}}",
+      "auction_badge_live": "Live",
+      "auction_badge_sales": "Sales",
+      "auction_bids": "Round {{number}}",
+      "auction_bids_pending": "Next round opening soon",
+      "auction_live": "Live bidding",
+      "auction_none": "No auction planned",
+      "auction_sales": "Sales before the auction",
+      "auction_upcoming": "Planned",
+      "deadline": "Deadline",
+      "empty_text": "Once you join a league it will show up here.",
+      "empty_title": "No active leagues",
+      "lineup_missing": "Lineup not set",
+      "lineup_set": "Lineup set",
+      "subtitle": "Every active league of yours in one place",
+      "title": "My dashboard",
+      "tour": "Round {{number}}",
+      "tour_finished": "All rounds played",
+      "tour_in_play": "Matches in play",
+      "tour_none": "No rounds yet",
+      "tour_open": "Lineup can be set",
+      "tour_upcoming": "Not open yet"
+    },
     "date": {
       "abbr_day_names": [
         "Sun",
@@ -674,6 +698,7 @@
       "clubs": "Clubs",
       "coming_soon": "COMING SOON",
       "contact": "Contacts",
+      "dashboard": "Dashboard",
       "deeds": "Deeds",
       "demo": "▶️ Demo",
       "dictionary": "📖 Dictionary",
@@ -1969,6 +1994,7 @@
     "telegram": {
       "commands": {
         "contacts": "Contact info",
+        "dashboard": "Your leagues at a glance",
         "help": "List of commands",
         "learn_more": "Rules links and files",
         "schedule": "Deadlines for the next 24 hours",
@@ -1989,6 +2015,19 @@
           "auction_sales_item": "%{time} - %{icon} %{league_name} - <a href=\"%{url}\">Sales period</a> 💸",
           "header": "📅 Deadlines in the next 24 hours (%{time_zone}):",
           "tour_item": "%{time} - %{icon} %{league_name} - <a href=\"%{url}\">Round #%{number}</a> ⚽️ %{lineup_status}"
+        },
+        "dashboard": {
+          "auction_bids": "🛒 <a href=\"%{url}\">Round %{round_number} of auction %{auction_number}</a> · deadline %{deadline}",
+          "auction_bids_pending": "🛒 <a href=\"%{url}\">Auction %{auction_number}</a> · in progress, next round opening soon",
+          "auction_live": "🛒 <a href=\"%{url}\">Auction %{auction_number}</a> · live bidding",
+          "auction_sales": "🛒 <a href=\"%{url}\">Sales before auction %{auction_number}</a> · deadline %{deadline}",
+          "auction_upcoming": "🛒 <a href=\"%{url}\">Auction %{auction_number}</a> · %{date}",
+          "header": "📊 Your leagues (%{time_zone}):",
+          "league": "%{icon} <b>%{league_name}</b> — %{team_name}",
+          "tour_finished": "⚽️ All rounds played",
+          "tour_in_play": "⚽️ <a href=\"%{url}\">Round %{number}</a> · matches in play · lineup %{lineup}",
+          "tour_open": "⚽️ <a href=\"%{url}\">Round %{number}</a> · deadline %{deadline} · lineup %{lineup}",
+          "tour_upcoming": "⚽️ <a href=\"%{url}\">Round %{number}</a> · not open yet, deadline %{deadline}"
         },
         "logo": {
           "approved": "✅ Your uploaded logo has been approved and is now available when editing <a href=\"%{url}\">your teams</a>.\n\n#logo",
@@ -2012,8 +2051,12 @@
         "contacts": {
           "text": "Message @mantra_help if you have any questions"
         },
+        "dashboard": {
+          "empty": "You have no active leagues",
+          "not_linked": "Connect your account first with /register, then I can show you your dashboard"
+        },
         "help": {
-          "content": "Available commands:\n/start - greeting\n/help - list of commands\n/register - register account\n/learn_more - rules links and files\n/schedule - deadlines for the next 24 hours\n/contacts - contact info\n"
+          "content": "Available commands:\n/start - greeting\n/help - list of commands\n/register - register account\n/learn_more - rules links and files\n/schedule - deadlines for the next 24 hours\n/dashboard - your leagues at a glance\n/contacts - contact info\n"
         },
         "learn_more": {
           "podcast": "Video podcast",
@@ -3130,6 +3173,30 @@
     "common": {
       "loading": "Завантаження…"
     },
+    "dashboard": {
+      "auction": "Аукціон {{number}}",
+      "auction_badge_live": "Триває",
+      "auction_badge_sales": "Продажі",
+      "auction_bids": "Етап {{number}}",
+      "auction_bids_pending": "Наступний етап відкриється скоро",
+      "auction_live": "Живі торги",
+      "auction_none": "Аукціонів не заплановано",
+      "auction_sales": "Продажі перед аукціоном",
+      "auction_upcoming": "Заплановано",
+      "deadline": "Дедлайн",
+      "empty_text": "Коли приєднаєшся до ліги, вона зʼявиться тут.",
+      "empty_title": "Немає активних ліг",
+      "lineup_missing": "Склад не виставлено",
+      "lineup_set": "Склад виставлено",
+      "subtitle": "Усі твої активні ліги в одному місці",
+      "title": "Мій дешборд",
+      "tour": "Тур {{number}}",
+      "tour_finished": "Усі тури зіграно",
+      "tour_in_play": "Матчі йдуть",
+      "tour_none": "Турів ще немає",
+      "tour_open": "Склад можна виставити",
+      "tour_upcoming": "Ще не відкрито"
+    },
     "date": {
       "abbr_month_names": [
         null,
@@ -3174,6 +3241,7 @@
       "clubs": "Клуби",
       "coming_soon": "НЕВДОВЗІ",
       "contact": "Контакти",
+      "dashboard": "Дешборд",
       "deeds": "Досягнення",
       "demo": "▶️ Демо",
       "dictionary": "📖 Словник",
@@ -4364,6 +4432,7 @@
     "telegram": {
       "commands": {
         "contacts": "Контактна інформація",
+        "dashboard": "Дешборд по твоїх лігах",
         "help": "Список команд",
         "learn_more": "Правила гри",
         "schedule": "Дедлайни на наступні 24 години",
@@ -4384,6 +4453,19 @@
           "auction_sales_item": "%{time} - %{icon} %{league_name} - <a href=\"%{url}\">Період продажів</a> 💸",
           "header": "📅 Дедлайни на найближчі 24 години (%{time_zone}):",
           "tour_item": "%{time} - %{icon} %{league_name} - <a href=\"%{url}\">Раунд #%{number}</a> ⚽️ %{lineup_status}"
+        },
+        "dashboard": {
+          "auction_bids": "🛒 <a href=\"%{url}\">Етап %{round_number} аукціону %{auction_number}</a> · дедлайн %{deadline}",
+          "auction_bids_pending": "🛒 <a href=\"%{url}\">Аукціон %{auction_number}</a> · триває, наступний етап відкриється скоро",
+          "auction_live": "🛒 <a href=\"%{url}\">Аукціон %{auction_number}</a> · живі торги",
+          "auction_sales": "🛒 <a href=\"%{url}\">Продажі перед аукціоном %{auction_number}</a> · дедлайн %{deadline}",
+          "auction_upcoming": "🛒 <a href=\"%{url}\">Аукціон %{auction_number}</a> · %{date}",
+          "header": "📊 Твої ліги (%{time_zone}):",
+          "league": "%{icon} <b>%{league_name}</b> — %{team_name}",
+          "tour_finished": "⚽️ Усі тури зіграно",
+          "tour_in_play": "⚽️ <a href=\"%{url}\">Тур %{number}</a> · матчі йдуть · склад %{lineup}",
+          "tour_open": "⚽️ <a href=\"%{url}\">Тур %{number}</a> · дедлайн %{deadline} · склад %{lineup}",
+          "tour_upcoming": "⚽️ <a href=\"%{url}\">Тур %{number}</a> · ще не відкрито, дедлайн %{deadline}"
         },
         "logo": {
           "approved": "✅ Ваше завантажене лого схвалено і тепер доступне при редагуванні <a href=\"%{url}\">ваших команд</a>.\n\n#logo",
@@ -4407,8 +4489,12 @@
         "contacts": {
           "text": "Якщо у вас є запитання, надішліть повідомлення @mantra_help"
         },
+        "dashboard": {
+          "empty": "У тебе немає активних ліг",
+          "not_linked": "Спершу підключіть акаунт через /register, тоді я покажу ваш дешборд"
+        },
         "help": {
-          "content": "Доступні команди:\n/start - привітання\n/help - список команд\n/register - зареєструватися\n/learn_more - правила гри\n/schedule - дедлайни на наступні 24 години\n/contacts - контактна інформація\n"
+          "content": "Доступні команди:\n/start - привітання\n/help - список команд\n/register - зареєструватися\n/learn_more - правила гри\n/schedule - дедлайни на наступні 24 години\n/dashboard - дешборд по твоїх лігах\n/contacts - контактна інформація\n"
         },
         "learn_more": {
           "podcast": "Відео подкаст",

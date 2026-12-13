@@ -3,13 +3,12 @@ namespace :standings do
   desc 'Refresh league tables from FotMob for every tournament that has a source id'
   task refresh: :environment do
     tournaments = Tournament.where.not(source_id: nil).order(:id)
-    total = 0
-    tournaments.each do |tournament|
-      count = Standings::Updater.call(tournament)
-      total += count
-      puts "#{tournament.name}: #{count} rows"
-    end
-    puts "Done. Tournaments: #{tournaments.size}, rows: #{total}"
+    rows = tournaments.map { |tournament| [tournament.name, Standings::Updater.call(tournament)] }
+    rows.each { |name, count| puts "#{name}: #{count} rows" }
+    total = rows.sum(&:last)
+    puts "Done. Tournaments: #{rows.size}, rows: #{total}"
+
+    abort("standings:refresh wrote 0 rows across all #{rows.size} tournaments") if rows.any? && total.zero?
   end
 
   # rake standings:backfill_club_ids

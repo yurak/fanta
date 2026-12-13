@@ -17,8 +17,6 @@ require 'whenever/capistrano'
 set :rvm_type, :user
 set :rvm_ruby_version, 'ruby-3.4.13'
 
-require 'appsignal/capistrano'
-
 namespace :rake do
   task :invoke do
     on roles(:app) do

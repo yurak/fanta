@@ -205,6 +205,29 @@ en:
     total_budget: "Total budget"
     transfers: "💰️ Auction transfers"
     unselected: "Unselected"
+  dashboard:
+    title: "My dashboard"
+    subtitle: "Every active league of yours in one place"
+    empty_title: "No active leagues"
+    empty_text: "Once you join a league it will show up here."
+    tour: "Round {{number}}"
+    tour_open: "Lineup can be set"
+    tour_in_play: "Matches in play"
+    tour_upcoming: "Not open yet"
+    tour_finished: "All rounds played"
+    tour_none: "No rounds yet"
+    lineup_set: "Lineup set"
+    lineup_missing: "Lineup not set"
+    deadline: "Deadline"
+    auction: "Auction {{number}}"
+    auction_sales: "Sales before the auction"
+    auction_bids: "Round {{number}}"
+    auction_bids_pending: "Next round opening soon"
+    auction_live: "Live bidding"
+    auction_upcoming: "Planned"
+    auction_badge_sales: "Sales"
+    auction_badge_live: "Live"
+    auction_none: "No auction planned"
   divisions:
     collapse_all: "Collapse all"
     expand_all: "Expand all"
@@ -222,6 +245,7 @@ en:
     clubs: "Clubs"
     coming_soon: "COMING SOON"
     contact: "Contacts"
+    dashboard: "Dashboard"
     deeds: "Deeds"
     demo: "▶️ Demo"
     dictionary: "📖 Dictionary"
@@ -2121,6 +2145,7 @@ en:
   telegram:
     commands:
       contacts: Contact info
+      dashboard: Your leagues at a glance
       help: List of commands
       learn_more: Rules links and files
       schedule: Deadlines for the next 24 hours
@@ -2145,6 +2170,18 @@ en:
         tour_item: "%{time} - %{icon} %{league_name} - <a href=\"%{url}\">Round #%{number}</a> ⚽️ %{lineup_status}"
         auction_round_item: "%{time} - %{icon} %{league_name} - <a href=\"%{url}\">Auction round #%{number}</a> 🛒"
         auction_sales_item: "%{time} - %{icon} %{league_name} - <a href=\"%{url}\">Sales period</a> 💸"
+      dashboard:
+        header: "\U0001F4CA Your leagues (%{time_zone}):"
+        league: "%{icon} <b>%{league_name}</b> — %{team_name}"
+        tour_open: "⚽️ <a href=\"%{url}\">Round %{number}</a> · deadline %{deadline} · lineup %{lineup}"
+        tour_in_play: "⚽️ <a href=\"%{url}\">Round %{number}</a> · matches in play · lineup %{lineup}"
+        tour_upcoming: "⚽️ <a href=\"%{url}\">Round %{number}</a> · not open yet, deadline %{deadline}"
+        tour_finished: "⚽️ All rounds played"
+        auction_sales: "\U0001F6D2 <a href=\"%{url}\">Sales before auction %{auction_number}</a> · deadline %{deadline}"
+        auction_bids: "\U0001F6D2 <a href=\"%{url}\">Round %{round_number} of auction %{auction_number}</a> · deadline %{deadline}"
+        auction_bids_pending: "\U0001F6D2 <a href=\"%{url}\">Auction %{auction_number}</a> · in progress, next round opening soon"
+        auction_live: "\U0001F6D2 <a href=\"%{url}\">Auction %{auction_number}</a> · live bidding"
+        auction_upcoming: "\U0001F6D2 <a href=\"%{url}\">Auction %{auction_number}</a> · %{date}"
       tour:
         closed: "%{icon} Round #%{number} of %{league_name} League has been closed.\n🔴 You can <a href=\"%{url}\">check the final results here</a>\n\n#tour #%{code}"
         ddl: "%{icon} The deadline of round #%{number} of %{league_name} League is today at %{deadline} (%{time_zone})\n\n🟡 <a href=\"%{url}\">Create your lineup</a>\n\n#tour #%{code}"
@@ -2155,6 +2192,9 @@ en:
         command: Can not perform %{command} command
       contacts:
         text: Message @mantra_help if you have any questions
+      dashboard:
+        empty: You have no active leagues
+        not_linked: Connect your account first with /register, then I can show you your dashboard
       help:
         content: |
           Available commands:
@@ -2163,6 +2203,7 @@ en:
           /register - register account
           /learn_more - rules links and files
           /schedule - deadlines for the next 24 hours
+          /dashboard - your leagues at a glance
           /contacts - contact info
       learn_more:
         rules: Game rules
