@@ -77,8 +77,8 @@ every 5.minutes do
   rake_checked 'tg:send_tour_deadline', slug: 'tg-send-tour-deadline'
 end
 
-# Send notifications by Telegram bot before auction sales deadline
-every '25 13 * * *' do
+# Remind managers before the auction sales deadline.
+every '10,40 * * * *' do
   rake_checked 'tg:send_auction_sales_deadline', slug: 'tg-send-auction-sales-deadline'
 end
 
