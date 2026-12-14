@@ -5,12 +5,13 @@
 ## Prioritized (has a plan)
 
 1. **Platform Upgrade** — see [RUBY_RAILS_UPGRADE_PLAN.md](RUBY_RAILS_UPGRADE_PLAN.md)
-   Rails 8.1.4 and Ruby 3.4.13 are live on production (2026-11-24), and Passenger is on 6.2.2
-   (2026-11-28). What is left is Node 20.10 → 24 and Ubuntu 22.04 → 24.04; Node 20 went out of
-   support 2026-04-30. Do Node first and the OS last, by replacing the instance rather than
-   upgrading it in place: the box holds only 125 M of real state, and its 16 G disk has 4.0 G free (3.0 G before the
-   stale bundles went on 2026-12-13),
-   which is no place to attempt a release upgrade.
+   Rails 8.1.4 and Ruby 3.4.13 are live on production (2026-11-24), Passenger is on 6.2.2
+   (2026-11-28), and the Rails 8.1 framework defaults went live 2026-12-14 — `load_defaults` is on
+   8.1 and the checklist initializer is gone, so the framework side of the upgrade is finished.
+   What is left is Node 20.10 → 24 and Ubuntu 22.04 → 24.04; Node 20 went out of support
+   2026-04-30. Do Node first and the OS last, by replacing the instance rather than upgrading it in
+   place: the box holds only 125 M of real state, and its 16 G disk has 4.0 G free (3.0 G before the
+   stale bundles went on 2026-12-13), which is still no place to attempt a release upgrade.
 
 2. **Viewport Migration** (mobile-first)
    8 stages, not started. Scope: legacy haml on the `application` layout (React pages are already device-width).

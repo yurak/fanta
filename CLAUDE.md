@@ -40,6 +40,12 @@ append it to this list so future sessions don't rediscover it. Keep entries shor
   entry once the player re-signs), so `ClubTransfers::HistoryImporter` must prune stored tm-sourced
   transfers TM no longer lists — a leftover row stays the newest one and silently blocks all further
   `ClubTransferRequest`s for that player.
+- Champion titles are a MANTRA-only thing: `results.title` and the `UserTitle` row behind it are
+  written by `Manage::LeaguesController#assign_title`, an admin button, and are never awarded in a
+  fanta league (`tournaments.mode`). A fanta league still has a winner at `results.position = 1` —
+  he just gets no title, no `champion_number`, and no place in `Managers::Leaderboard`, which ranks
+  on `UserTitle` rows. An archived fanta league with `title = false` everywhere is correct, not a
+  button somebody forgot to press.
 - A team is reused across seasons, so it has MANY joins (`Team has_many :joins`). Never look up
   "the" join by team — scope by season (`Join.current_season`) or go through the auction bid
   (`AuctionBid#join`). Same for admin lists: `Join.pending` alone leaks past-season leftovers.
