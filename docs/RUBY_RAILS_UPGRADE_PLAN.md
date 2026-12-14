@@ -373,24 +373,39 @@ with its own rollback.
 
 ## What is left, in the order to do it
 
-1. **Release the Ruby branch.** It is deployed to production but lives only in `ruby-3.4`; merge it
-   into `staging`, then into `master`. **Bump `VERSION` in that merge** — it still reads the number
-   of the previous release, and a release that reports someone else's version is exactly the drift
-   the file was warned about when it was introduced.
-2. **Passenger 6.0.18 → 6.2.2.** The cheapest item anywhere in this plan and the only one with open
-   CVEs: apt package on both boxes, Ruby-agnostic module, so `apt install` + `nginx -t` + reload,
-   no rebuild. Do it in its own window, not folded into another change — a Passenger reload
-   respawns the app pool, and two changes in one window leave two suspects. See BACKLOG.md for
-   which of the advertised CVEs actually reach us (fewer than the list suggests).
-3. **Node 20 → 24 (phase 6).** The remaining end-of-life runtime. Same untested shape Ruby had —
-   CI is already on 24, the servers are not, and nobody has run `yarn install` under 24 against
-   this dependency set. Safer than Ruby was, though: a tarball swap in `/usr/local` that can be
-   verified *before* any deploy, with no equivalent of the deploy/`passenger_ruby` window.
-4. **Rails 8.1 framework defaults, steps 2–4.** Only 0 and 1 shipped (`render_tracker`,
-   `remove_hidden_field_autocomplete`); the redirect and finder-order guards, the JSON escaping
-   change and finally `load_defaults 8.1` + deleting the checklist file are still pending.
-5. **Phases 7 and 8** — disk, then the OS by replacing the instance. Size the new box with the
-   *new* memory figures (see phase 5), not the ones in the audit above.
-6. **Housekeeping, once a rollback is off the table** (give it a week): drop
-   `shared/bundle/ruby/3.0.0` and `3.2.0` (~600 M) and eventually `ruby-3.2.2` itself. The stale
-   `newrelic_agent.log` on staging can go at the same time — the gem is long gone.
+1. **Node 20 → 24 (phase 6).** The last end-of-life runtime, out of support since 2026-04-30. Same
+   untested shape Ruby had — CI is already on 24, the servers are not, and nobody has run
+   `yarn install` under 24 against this dependency set. Safer than Ruby was, though: a tarball swap
+   in `/usr/local` that can be verified *before* any deploy, with no equivalent of the
+   deploy/`passenger_ruby` window that cost 197 HTTP 500s on 2026-11-24.
+2. **Phases 7 and 8** — disk, then the OS by replacing the instance. Size the new box with the
+   *new* memory figures (see phase 5), not the ones in the audit above. Note the disk is no longer
+   as tight as the audit says: 4.0 G free since the stale bundles went.
+   **Replacing the instance is also when YJIT stops being hypothetical** — see the defaults entry
+   below.
+3. **Staging leftovers.** The stale `newrelic_agent.log` is still there; the gem is long gone.
+
+## Done
+
+- **Ruby 3.4.13 and Rails 8.1.4**, production 2026-11-24, released through `staging` into `master`
+  (`ruby '3.4.13'`, `.ruby-version` 3.4.13 are on master). The deploy/`passenger_ruby` lesson from
+  that day is in CLAUDE.md and is the reason phase 6 is ordered the way it is.
+- **Passenger 6.0.18 → 6.2.2**, 2026-11-28. Verified live rather than by `passenger-status`: the
+  apt packages read 6.2.2 and the running nginx master maps `passenger_module.so` with no
+  `(deleted)` marker, which is the only honest proof the new module is the one in memory.
+- **Rails 8.1 framework defaults**, merged 2026-12-13, **live on production 2026-12-14**.
+  `load_defaults 8.1` is set and `new_framework_defaults_8_1.rb` is gone. All six defaults were
+  verified active from a booted environment rather than read off the diff. Checked before flipping:
+  no controller does a relative `redirect_to`, no view puts JSON into a script context, and the
+  finder-order guard only bites models with no primary key.
+  The switch also sets `yjit = !Rails.env.local?`, which the generated checklist does not mention.
+  Production now measures `config.yjit=true` with `RubyVM::YJIT defined=false` — a true no-op,
+  because that Ruby is built without YJIT. It stops being a no-op the moment the Ruby is rebuilt,
+  which replacing the instance in phase 8 would do. See CLAUDE.md.
+- **Bundle housekeeping**, 2026-12-13: `shared/bundle/ruby/3.0.0` and `3.2.0` dropped, 886 M, which
+  took production from 3.1 G free to 4.0 G. Nothing referenced them — every release carries
+  `BUNDLE_PATH: shared/bundle` and Bundler picks the subdirectory by the running Ruby's ABI, so a
+  rollback to any kept release still resolves to `3.4.0`.
+  **`ruby-3.2.2` itself stays, deliberately, as insurance — do not remove it without asking.** It
+  is what makes the one remaining rollback shape possible: reverting a release *together with*
+  `passenger_ruby`. That path also needs a `bundle install` under 3.2 now that its bundle is gone.

@@ -5,25 +5,13 @@
 ## Prioritized (has a plan)
 
 1. **Platform Upgrade** — see [RUBY_RAILS_UPGRADE_PLAN.md](RUBY_RAILS_UPGRADE_PLAN.md)
-   Rails 8.0.5 → 8.1.4, Ruby 3.2.2 → 3.4.x, Node 20.10 → 24, Ubuntu 22.04 → 24.04. The first three
-   are already or almost out of support: Ruby 3.2 ended 2026-04-01, Node 20 ended 2026-04-30, and
-   Rails 8.0 loses security support 2026-11-07. Rails ships first and alone — it is repo-only and
-   8.1 asks merely for Ruby >= 3.2 on Rack 2. Then Ruby, then Node, then the OS last, by replacing
-   the instance rather than upgrading it in place: the box holds only 125 M of real state, and its
-   16 G disk has 3.1 G free, which is no place to attempt a release upgrade. ~5–7 days in total.
-
-   **Passenger 6.0.18 → 6.2.2** belongs here too, and it is the cheapest item on the list. Both boxes
-   run the apt package from Phusion's own repo (`libnginx-mod-http-passenger`), 6.2.2 is already the
-   apt candidate, and the nginx module is Ruby-agnostic — so it is `apt install` + `nginx -t` +
-   reload, no rebuild and no Ruby coupling. Passenger logs the nag itself on every start
-   (`SecurityUpdateChecker`, six CVE blocks in `/var/log/nginx/error.log`). Read the list before
-   panicking, though: most of those CVEs are in the nginx engine bundled with **Passenger
-   Standalone**, which we do not run (we use the module under Ubuntu's nginx 1.18), and
-   CVE-2025-26803 only affects 6.0.21–6.0.25, which 6.0.18 predates. What does reach us is
-   CVE-2023-38545 (libcurl, and only with a SOCKS5 proxy configured, which we have not) and the
-   6.2.2 symlink race in instance directories. So: worth doing, not an emergency. Do it on its own,
-   *after* the Ruby cutover — a reload that changes Passenger respawns the app pool, and mixing it
-   into the Ruby window leaves two suspects for one symptom.
+   Rails 8.1.4 and Ruby 3.4.13 are live on production (2026-11-24), Passenger is on 6.2.2
+   (2026-11-28), and the Rails 8.1 framework defaults went live 2026-12-14 — `load_defaults` is on
+   8.1 and the checklist initializer is gone, so the framework side of the upgrade is finished.
+   What is left is Node 20.10 → 24 and Ubuntu 22.04 → 24.04; Node 20 went out of support
+   2026-04-30. Do Node first and the OS last, by replacing the instance rather than upgrading it in
+   place: the box holds only 125 M of real state, and its 16 G disk has 4.0 G free (3.0 G before the
+   stale bundles went on 2026-12-13), which is still no place to attempt a release upgrade.
 
 2. **Viewport Migration** (mobile-first)
    8 stages, not started. Scope: legacy haml on the `application` layout (React pages are already device-width).
@@ -80,23 +68,62 @@ lower-risk early wins; the write-critical/real-time ones (lineup, auction) booke
     paginates arrays; preload `club_transfers` before slicing to avoid N+1); move to a SQL scope only if
     the full-list perf becomes a problem. ~0.5–1 day.
 
-## No detailed plan yet
+11. **Monitoring: put something back in place** — see [MONITORING.md](MONITORING.md)
+    Stage 1 shipped 2026-12-11 — do not rebuild it: `config/grafana/slow_requests.json` is live on
+    the Grafana stack and `bin/loki` reads the same data from the shell, 14 days deep where logrotate
+    keeps three. The §7 latency baseline is measured from it. What is still missing is everything that
+    watches for *failure*, and it stays cheap — the next stage is 16 `curl` calls. The AppSignal gem
+    was removed 2026-12-11; Rollbar still answers every report with `429 "This account has been
+    deactivated"`, and there is no cron, front-end or uptime monitoring at all. Rollbar's gem stays
+    for now because its six call sites are the only structured error reporting in the codebase and
+    they sit on exactly the silent-failure paths below — `Scores::ScrapeAlert` is the alarm for the
+    scrape failure that caused the standings freeze, and it is currently wired to a dead account. The audit found the gaps
+    are not in error tracking — prod raises a handful of exceptions a day and 474 5xx in 14 days, 472
+    of them one reboot — but in the two categories a server-side exception tracker structurally cannot
+    see: silent job failures (the 20-day standings freeze, which exited 0 every run) and client-side
+    failures (the blank-React-page incident, served as HTTP 200 throughout).
+    Stage 2 shipped 2026-12-12: all 16 cron jobs ping Healthchecks.io after they run, carrying their
+    exit status (`config/schedule.rb`). **Two follow-ups are owed on it.**
+    *After 2026-12-20*, set each check's grace from its own ping history — the periods were
+    calculated from the crontab, but the grace values are estimates, since nobody has measured how
+    long any of these jobs takes. A week of pings makes that a measurement instead; the table and the
+    reasoning are in `docs_local/HEALTHCHECKS_SETUP.md`.
+    Both tasks were taught to fail on 2026-12-13: `standings:refresh` exits non-zero when it writes
+    0 rows across every tournament (one zero is normal — a national tournament has no clubs to
+    place), and `tours:live_inject` when the source answered for none of the matches in the live
+    window. **One silent shape is still uncovered**: the source answers and we write nothing anyway,
+    which is what `skip_round_check` being off does. `with_data` means "the page came back", not "a
+    score changed", and separating those needs the injector to report its writes.
+    Remaining after that, cheapest first: (1) Sentry Developer, front end first — it is the only
+    option on the list that sees browser errors; (2) repoint the six `Rollbar.error`/`warning` call
+    sites at it and drop that gem too. Total $0/mo. Note for sizing: at
+    6.6M requests/month, full Sentry tracing does not fit the 5M-span quota on *any* plan, so tracing
+    must go through `traces_sampler` — 100% on known-slow endpoints, 1–2% background.
 
-- **AppSignal: regain the account, or drop the gem** — nobody here can open the dashboard; it was
-  wired up by a developer who has since left, and a push API key grants no read access, so it cannot
-  be used to get in. **The agent is switched off in every environment since 2026-11-25**
-  (`config/appsignal.yml`, `active: false`), because the key we hold is not merely unread but
-  *rejected*: production logged `API token for push api cannot be authorized` 1484 times in half a
-  day — once every 30 seconds — into `log/appsignal.log`, on a disk that is 81% full. So nothing has
-  been delivered for a long time and the only thing the gem was still producing was noise; Rollbar
-  covers the errors.
-  **The key is burnt either way**: it sat in plain text in `config/appsignal.yml` from
-  `3466fb7 Release 5.0.0` until 2026-11-24, so it is in every clone's history. Moving it into
-  credentials stopped the leak growing but cannot undo it, and it cannot be rotated without the
-  dashboard. Decide: recover the account (appsignal.com, password reset on whichever address its
-  weekly reports arrive at) and issue a fresh key, or remove the gem, `config/appsignal.yml`, the
-  `appsignal/capistrano` line in Capfile and the credentials entry. The revision line in
-  `config/appsignal.yml` goes with it; nothing else references `Fanta::Release` for AppSignal.
+12. **Page render: cache the chrome, stop rendering every page twice** — see
+    [MONITORING.md](MONITORING.md) §7, `ToursController#show: diagnosed`
+    Not started. `ToursController#show` is the biggest consumer of server time in the app — 1.06M
+    requests and 66 hours per fortnight, 48% of it view rendering — and the measurement says the time
+    is in two places, neither of them SQL. Every page builds the desktop layout *and* the mobile one
+    (`show.html.haml` plus `_mob_show`), ships both and hides one in CSS: the second copy is 20% of
+    render time on a mantra tour and 28% on a fanta one. And the navigation chrome (`_left_nav`,
+    `_right_nav`, `_mob_header`) is 42 ms of the 87 ms a mantra round spends rendering — identical for
+    every viewer of a league, and on *every* page, so the same cost sits inside `LeaguesController#show`,
+    `LineupsController#show` and `MatchesController#show`, another 199,000 seconds per fortnight.
+    There is no fragment caching anywhere in `app/views` and `config.cache_store` is commented out in
+    both environments. Order: (1) cache the chrome, keyed by user+league — it pays on all four
+    endpoints at once and survives both migrations below; (2) cache `standings/_table` and
+    `_stats_section` on the league's `max(updated_at)`; (3) settle the cache store — the file store
+    works on prod's 16G disk, Solid Cache gives a shared one with no new infrastructure; (4) remove the
+    duplicate render; (5) fix `LeaguesHelper#user_team_by_league`, which never caches a `nil` and
+    ignores its `league` argument (the nil costs 7 queries and no measurable time — do it for the
+    argument bug, not for speed). Rough estimate for 1 and 4 together: half the view time, ~45 ms off a
+    193 ms median, ~15 of the 66 hours. **Estimate, not a measurement.**
+    Overlaps on purpose with item 2 (Viewport Migration retires the separate mobile DOM) and item 8
+    (the React rewrite retires the HAML entirely) — but both are weeks away and the caching in steps
+    1–3 is independent of either, so it is not work that gets thrown away.
+
+## No detailed plan yet
 
 - **ТаТоТаке leagues: their own slug and a place on the divisions page** — `tournaments.slug_suffix` is
   per *tournament*, so every league inside Ukraine (15) now mints `_ua`, including the ТаТоТаке ones
@@ -107,6 +134,38 @@ lower-risk early wins; the write-critical/real-time ones (lineup, auction) booke
   deliberately shared by Euro, Nations League, World Cup and Africa Cup — the same squad is reused
   across them, and the `nat2`/`nat4` tails come from one manager playing a tournament in several
   leagues, not from a collision bug. `cl` is likewise shared by Champions League and Club World Cup.
+
+- **Participation fees through Monobank acquiring** — today money never touches the app. The fees
+  page (`app/views/welcome/fees.html.haml`) quotes 600 ₴ per Mantra league and 500 ₴ for the second
+  tier, and that is the whole of it: there is no balance, no transaction and no `paid` flag anywhere
+  in the schema. (The one `fee` column is `club_transfers.fee`, a Transfermarkt string like
+  "€5.00m" — unrelated.) What records a paying manager is `joins.status`: `AuctionBidsController`
+  moves the join `initial → pending` when he bids, and an admin then flips it to `approved` by hand
+  in `Manage::JoinsController#approve`, after checking the transfer in his own banking app. So this
+  is not "add a payment button" — it is giving the app the ledger it has never had. Three parts, in
+  this order:
+  1. **The ledger.** A row per movement (charge, payment, refund, discount, bonus) with the balance
+     *derived* from them — never a mutable `users.balance` column, or the first webhook that fails
+     halfway desynchronises the two with no way to tell which side is right. A join counts as paid
+     when its charge is covered, so the money model hangs off `Join`, not off `User` alone (a user
+     plays several leagues per season, and `Join` is already scoped per tournament per season).
+  2. **Acquiring.** Monobank's merchant API (`api.monobank.ua/api/merchant/invoice/create`) plus its
+     webhook. The traps are the ordinary ones and every one of them is ours to get right: verify the
+     `X-Sign` header against the key from the pubkey endpoint, because an unverified webhook is an
+     open "mark me paid" endpoint; make it idempotent, because Monobank retries and a double credit
+     is real money; and poll invoice status as well, because a webhook that never arrives must not
+     leave a paying manager unapproved. The token goes in credentials — see what the AppSignal key
+     cost us by sitting in a tracked file.
+  3. **Discounts.** The fees page already promises three, and they stack: −50 % for a newcomer who
+     has not played a full season, −50 ₴ for each friend brought in who paid for at least one
+     league, −50 ₴ for each additional league. None of it is modelled — there is no referral column
+     on `users` at all — so the invite link, how a referral is attributed and in what order the
+     three combine all have to be decided before a price can even be computed. Expect this part,
+     not the acquiring, to take the longest.
+
+  `Manage::JoinsController#approve` then becomes automatic once a join is covered, with the manual
+  button kept for cash and for the cases that always turn up. Note the fees page is also the one
+  that falls over on a missing tournament logo, so it is already load-bearing.
 
 - **Player statuses** (injury / suspension / doubtful) shown when setting a lineup.
 - **Break a tied auction bid by league position** — on the intermediate auctions (everything after

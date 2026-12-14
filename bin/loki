@@ -1,0 +1,266 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Query the logs prod ships to Grafana Cloud Loki (see docs/LOG_SHIPPING.md).
+#
+# Reads through the GRAFANA datasource proxy, not the Loki API directly, so it needs a Grafana
+# SERVICE ACCOUNT token — the access-policy token in /etc/default/alloy is logs:write only and
+# answers 401 invalid scope. See docs/MONITORING.md for how to mint one.
+#
+#   bin/loki endpoints                    # where server time goes, by controller#action
+#   bin/loki endpoints --from 3d --limit 15
+#   bin/loki days                         # requests per calendar day
+#   bin/loki query 'sum(count_over_time({app="fanta", stream="rails"} [1h]))'
+#   bin/loki query '...' --range --step 1h
+#   bin/loki tail '{app="fanta", stream="nginx"} |= "500"' --limit 20
+#
+# Env: GRAFANA_HOST, GRAFANA_TOKEN (or ~/.config/grafana/sa_token), LOKI_DS.
+
+require 'json'
+require 'net/http'
+require 'time'
+require 'uri'
+
+HOST       = ENV.fetch('GRAFANA_HOST', 'jadechimney1698.grafana.net')
+DS_UID     = ENV.fetch('LOKI_DS', 'grafanacloud-logs')
+TOKEN_FILE = File.expand_path('~/.config/grafana/sa_token')
+RAILS      = '{app="fanta", stream="rails"}'
+HTTP_OPEN_TIMEOUT = 15
+HTTP_READ_TIMEOUT = 300
+
+def token
+  @token ||= ENV['GRAFANA_TOKEN'] || begin
+    abort "No token: set GRAFANA_TOKEN or write one to #{TOKEN_FILE}" unless File.exist?(TOKEN_FILE)
+    File.read(TOKEN_FILE).strip
+  end
+end
+
+# Grafana answers a Loki query as a list of frames, one per series. The Value field carries the
+# series labels; `values` is [[timestamps], [numbers]]. An instant query gives one point per frame.
+#
+# Each query goes in its OWN request: Grafana's plugin layer gives one /api/ds/query call a single
+# ~2 minute budget no matter how many targets it carries, and nine 14-day aggregations together
+# blow through it with a bare `plugin.requestFailureError`. Separately they each get their own
+# budget, and a small thread pool keeps the wall clock near that of the slowest one.
+CONCURRENCY = Integer(ENV.fetch('LOKI_CONCURRENCY', 3))
+
+def post_one(ref, expr, opts, from_ms, to_ms)
+  uri = URI("https://#{HOST}/api/ds/query")
+  http = Net::HTTP.new(uri.host, 443)
+  http.use_ssl = true
+  http.open_timeout = HTTP_OPEN_TIMEOUT
+  http.read_timeout = HTTP_READ_TIMEOUT
+
+  opts ||= {}
+  req = Net::HTTP::Post.new(uri)
+  req['Authorization'] = "Bearer #{token}"
+  req['Content-Type']  = 'application/json'
+  req.body = JSON.dump(
+    from: from_ms.to_s, to: to_ms.to_s,
+    queries: [{ refId: ref, datasource: { type: 'loki', uid: DS_UID }, expr: expr,
+                queryType: opts[:type] || 'instant',
+                maxDataPoints: opts[:points] || 500 }.merge(opts[:extra] || {})]
+  )
+
+  res = http.request(req)
+  parsed = begin
+    JSON.parse(res.body)
+  rescue JSON::ParserError
+    abort "HTTP #{res.code} from Grafana: #{res.body.to_s[0, 300]}"
+  end
+  abort "HTTP #{res.code}: #{parsed}" unless res.is_a?(Net::HTTPSuccess) || parsed['results']
+
+  r = parsed.fetch('results', {}).fetch(ref, {})
+  if r['error']
+    hint = if r['error'].include?('maximum number of series')
+             "\nhint: `| logfmt` makes every field a label, so an `unwrap` needs its own " \
+             '`by (controller, action)` or an enclosing avg()/sum().'
+           end
+    abort "Loki (#{ref}): #{r['error']}#{hint}"
+  end
+
+  (r['frames'] || []).map do |f|
+    names = f['schema']['fields'].map { |fl| fl['name'] }
+    columns = names.zip(f['data']['values'] || []).to_h
+    value_field = f['schema']['fields'].find { |fl| fl['name'] != 'Time' } || {}
+    # A metric frame is [Time, Value]; a LOG frame is [labels, Time, Line, tsNs, id], so its first
+    # column is a hash of labels and positional access reads the wrong thing. Keep both views.
+    { labels: value_field['labels'] || {},
+      columns: columns,
+      times: f['data']['values'][0] || [],
+      values: f['data']['values'][1] || [] }
+  end
+end
+
+def run(queries, from_ms, to_ms)
+  out = {}
+  mutex = Mutex.new
+  queries.each_slice(CONCURRENCY) do |slice|
+    slice.map do |ref, expr, opts|
+      Thread.new do
+        frames = post_one(ref, expr, opts, from_ms, to_ms)
+        mutex.synchronize { out[ref] = frames }
+      end
+    end.each(&:join)
+  end
+  out
+end
+
+def parse_moment(str, default_ms)
+  return default_ms if str.nil? || str.empty?
+  return Time.now.to_i * 1000 if str == 'now'
+
+  if (m = str.match(/\A(\d+)([mhd])\z/))
+    secs = m[1].to_i * { 'm' => 60, 'h' => 3600, 'd' => 86_400 }[m[2]]
+    return (Time.now.to_i - secs) * 1000
+  end
+  (Time.parse("#{str}#{str.include?(':') ? '' : ' 00:00:00'} UTC").to_i * 1000)
+rescue ArgumentError
+  abort "Cannot read a time out of #{str.inspect} (use 14d, 6h, or 2026-12-01)"
+end
+
+def step_to_ms(str)
+  m = str.to_s.match(/\A(\d+)([smhd])\z/) or abort "--step wants 30s, 5m, 1h or 1d, not #{str.inspect}"
+  m[1].to_i * { 's' => 1, 'm' => 60, 'h' => 3600, 'd' => 86_400 }[m[2]] * 1000
+end
+
+def flag(args, name, default = nil)
+  i = args.index("--#{name}")
+  return default unless i
+
+  args[i + 1]
+end
+
+def switch(args, name) = args.delete("--#{name}") ? true : false
+
+def fmt(num, places = 0)
+  return '-' if num.nil?
+
+  places.zero? ? num.round.to_s.reverse.scan(/\d{1,3}/).join(' ').reverse : format("%.#{places}f", num)
+end
+
+def table(rows, headers, aligns)
+  widths = headers.each_with_index.map do |h, i|
+    ([h.length] + rows.map { |r| r[i].to_s.length }).max
+  end
+  line = ->(cells) do
+    cells.each_with_index.map { |c, i| aligns[i] == :l ? c.to_s.ljust(widths[i]) : c.to_s.rjust(widths[i]) }
+         .join('  ')
+  end
+  puts line.call(headers)
+  puts widths.map { |w| '-' * w }.join('  ')
+  rows.each { |r| puts line.call(r) }
+end
+
+# ---------------------------------------------------------------- commands
+
+def cmd_query(args)
+  expr = args.shift or abort 'bin/loki query <logql>'
+  range = switch(args, 'range')
+  from = parse_moment(flag(args, 'from', '1h'), nil)
+  to   = parse_moment(flag(args, 'to', 'now'), nil)
+  step_ms = step_to_ms(flag(args, 'step', '1h'))
+  opts = range ? { type: 'range', extra: { intervalMs: step_ms }, points: ((to - from) / step_ms).ceil + 1 } : {}
+  frames = run([['A', expr, opts]], from, to)['A']
+
+  if switch(args, 'json')
+    puts JSON.pretty_generate(frames)
+    return
+  end
+  frames.each do |f|
+    name = f[:labels].empty? ? '(no labels)' : f[:labels].map { |k, v| "#{k}=#{v}" }.join(' ')
+    if range
+      puts name
+      f[:times].zip(f[:values]).each do |t, v|
+        puts "  #{Time.at(t / 1000).utc.strftime('%F %T')}  #{v}"
+      end
+    else
+      puts format('%-60s %s', name, f[:values].last)
+    end
+  end
+  puts '(no series)' if frames.empty?
+end
+
+def cmd_tail(args)
+  selector = args.shift || RAILS
+  limit = (flag(args, 'limit', '20')).to_i
+  from = parse_moment(flag(args, 'from', '1h'), nil)
+  to   = parse_moment(flag(args, 'to', 'now'), nil)
+  res = run([['A', selector, { type: 'range', extra: { maxLines: limit } }]], from, to)['A']
+  lines = res.flat_map do |f|
+    times = f[:columns]['Time'] || []
+    body  = f[:columns]['Line'] || []
+    times.zip(body)
+  end
+  lines.sort_by(&:first).each do |t, line|
+    puts "#{Time.at(t.to_i / 1000).utc.strftime('%F %T')} #{line}"
+  end
+end
+
+def cmd_days(args)
+  days = (flag(args, 'from', '14d')).sub('d', '').to_i
+  today = Time.now.utc.to_date
+  rows = (0...days).map do |back|
+    day = today - (days - 1 - back)
+    start_ms = Time.parse("#{day} 00:00:00 UTC").to_i * 1000
+    end_ms = start_ms + 86_400_000
+    frames = run([['A', "sum(count_over_time(#{RAILS} | logfmt | __error__=\"\" | duration != \"\" [24h]))", {}]],
+                 start_ms, [end_ms, Time.now.to_i * 1000].min)['A']
+    n = frames.first ? frames.first[:values].last.to_f : 0
+    [day.to_s, fmt(n)]
+  end
+  table(rows, %w[day requests], %i[l r])
+  puts "\ntotal  #{fmt(rows.sum { |r| r[1].delete(' ').to_f })}"
+end
+
+def cmd_endpoints(args)
+  from_s = flag(args, 'from', '14d')
+  limit  = (flag(args, 'limit', '25')).to_i
+  from = parse_moment(from_s, nil)
+  to   = parse_moment(flag(args, 'to', 'now'), nil)
+  window = "#{((to - from) / 1000.0 / 60).round}m"
+  base = "#{RAILS} | logfmt | __error__=\"\""
+  by = 'by (controller, action)'
+
+  queries = [
+    ['A', "sum #{by} (sum_over_time(#{base} | duration != \"\" | unwrap duration [#{window}])) / 1000"],
+    ['B', "sum #{by} (count_over_time(#{base} | duration != \"\" [#{window}]))"],
+    ['C', "quantile_over_time(0.50, #{base} | duration != \"\" | unwrap duration [#{window}]) #{by}"],
+    ['D', "quantile_over_time(0.95, #{base} | duration != \"\" | unwrap duration [#{window}]) #{by}"],
+    ['E', "max_over_time(#{base} | duration != \"\" | unwrap duration [#{window}]) #{by}"],
+    ['F', "avg_over_time(#{base} | duration != \"\" | unwrap duration [#{window}]) #{by}"],
+    ['G', "avg_over_time(#{base} | db != \"\" | unwrap db [#{window}]) #{by}"],
+    ['H', "avg_over_time(#{base} | view != \"\" | unwrap view [#{window}]) #{by}"],
+    ['I', "quantile_over_time(0.95, #{base} | allocations != \"\" | unwrap allocations [#{window}]) #{by}"]
+  ]
+  warn "querying #{window} across #{queries.size} aggregations..."
+  res = run(queries, from, to)
+
+  acc = Hash.new { |h, k| h[k] = {} }
+  { 'A' => :total_s, 'B' => :count, 'C' => :p50, 'D' => :p95, 'E' => :max,
+    'F' => :avg, 'G' => :db, 'H' => :view, 'I' => :alloc }.each do |ref, key|
+    (res[ref] || []).each do |f|
+      name = "#{f[:labels]['controller']}##{f[:labels]['action']}"
+      acc[name][key] = f[:values].last.to_f
+    end
+  end
+
+  rows = acc.reject { |_, v| v[:total_s].nil? }
+            .sort_by { |_, v| -v[:total_s] }.first(limit).map do |name, v|
+    ruby = v[:avg] && v[:db] && v[:view] ? v[:avg] - v[:db] - v[:view] : nil
+    pct = ->(part) { v[:avg].to_f.positive? && part ? "#{(part / v[:avg] * 100).round}%" : '-' }
+    [name, fmt(v[:count]), fmt(v[:total_s]), fmt(v[:p50]), fmt(v[:p95]), fmt(v[:max]),
+     pct.call(v[:db]), pct.call(v[:view]), pct.call(ruby), fmt(v[:alloc])]
+  end
+  table(rows, ['endpoint', 'requests', 'total s', 'p50', 'p95', 'max', 'db', 'view', 'ruby', 'alloc p95'],
+        [:l] + [:r] * 9)
+end
+
+case ARGV.shift
+when 'query'     then cmd_query(ARGV)
+when 'tail'      then cmd_tail(ARGV)
+when 'days'      then cmd_days(ARGV)
+when 'endpoints' then cmd_endpoints(ARGV)
+else
+  puts File.read(__FILE__).lines.drop(2).take_while { |l| l.start_with?('#') }.map { |l| l.sub(/\A# ?/, '') }.join
+end

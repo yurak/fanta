@@ -1,0 +1,213 @@
+.head {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin: 24px 0 32px;
+}
+
+.pageTitle {
+  font-family: "Nunito ExtraBold", sans-serif;
+  font-size: 32px;
+  line-height: 32px;
+}
+
+.subtitle {
+  font-family: "Nunito SemiBold", sans-serif;
+  font-size: 14px;
+  color: #847577;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+  gap: 16px;
+  margin-bottom: 64px;
+}
+
+.card {
+  border: 1px solid #e5e6e4;
+  border-radius: 8px;
+  overflow: hidden;
+  color: #181715;
+
+  a {
+    text-decoration: none;
+    color: inherit;
+  }
+}
+
+.cardHead {
+  display: grid;
+  grid-template-columns: 24px 1fr auto;
+  align-items: center;
+  column-gap: 12px;
+  padding: 16px;
+  background: #f4f4f4;
+
+  &:hover .cardName {
+    color: #261fff;
+  }
+
+  // Compounded on purpose (.cardHead.headAction): two classes beat the neutral background above
+  // whatever order the compiled stylesheet ends up in.
+  &.headAction {
+    background: #ffe0e3;
+  }
+
+  &.headReady {
+    background: #d8f5db;
+  }
+
+  &.headPlaying {
+    background: #dde7ff;
+  }
+}
+
+.cardLogo {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+.cardName {
+  font-family: "Nunito ExtraBold", sans-serif;
+  font-size: 18px;
+  line-height: 24px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cardTeam {
+  font-family: "Nunito SemiBold", sans-serif;
+  font-size: 14px;
+  color: #847577;
+  white-space: nowrap;
+}
+
+.block {
+  display: grid;
+  grid-template-columns: 24px 1fr auto;
+  align-items: center;
+  column-gap: 12px;
+  padding: 14px 16px;
+  border-top: 1px solid #e5e6e4;
+
+  &:hover {
+    background: #fafafa;
+  }
+}
+
+.blockEmpty {
+  padding: 14px 16px;
+  border-top: 1px solid #e5e6e4;
+  font-family: "Nunito SemiBold", sans-serif;
+  font-size: 14px;
+  color: #b4b0ab;
+}
+
+.blockIcon {
+  font-size: 18px;
+  line-height: 24px;
+}
+
+.blockBody {
+  min-width: 0;
+}
+
+.blockTitle {
+  font-family: "Nunito ExtraBold", sans-serif;
+  font-size: 16px;
+  line-height: 22px;
+}
+
+.blockState {
+  font-family: "Nunito SemiBold", sans-serif;
+  font-size: 14px;
+  color: #847577;
+  margin-left: 8px;
+}
+
+.blockMeta {
+  font-family: "Nunito SemiBold", sans-serif;
+  font-size: 13px;
+  color: #847577;
+  margin-top: 2px;
+}
+
+.badge {
+  justify-self: end;
+  font-family: "Nunito SemiBold", sans-serif;
+  font-size: 12px;
+  line-height: 16px;
+  border-radius: 12px;
+  padding: 3px 8px;
+  white-space: nowrap;
+}
+
+.badgeOk {
+  background: #d8f5db;
+  color: #2f7d38;
+}
+
+.badgeWarn {
+  background: #ffe0e3;
+  color: #b3252f;
+}
+
+// The auction badges the tour page already wears (nav_panel.scss): gold for the sales window, red
+// for bidding. Solid fills rather than the tinted pairs above, which is also what sets a running
+// auction apart from the lineup badge sitting one row up in the same card.
+.badgeSales {
+  background: #9f6c05;
+  color: #ffffff;
+}
+
+.badgeLive {
+  background: #db0a23;
+  color: #ffffff;
+}
+
+@media (max-width: 768px) {
+  .head {
+    display: block;
+    margin: 16px 0 20px;
+  }
+
+  .pageTitle {
+    font-size: 24px;
+    line-height: 28px;
+  }
+
+  .cards {
+    grid-template-columns: 1fr;
+  }
+
+  .cardHead {
+    grid-template-columns: 24px 1fr;
+    row-gap: 2px;
+    padding: 12px;
+  }
+
+  .cardTeam {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .block {
+    padding: 12px;
+    grid-template-columns: 24px 1fr;
+    row-gap: 6px;
+  }
+
+  .badge {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .blockState {
+    display: block;
+    margin-left: 0;
+  }
+}

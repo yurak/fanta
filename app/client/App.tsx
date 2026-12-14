@@ -7,6 +7,7 @@ import Player from "./pages/Player";
 import LeaguePlayers from "./pages/League/LeaguePlayers";
 import RoundPlayers from "./pages/RoundPlayers";
 import Leaderboard from "./pages/Leaderboard";
+import Dashboard from "./pages/Dashboard";
 import AuctionsIndex from "./pages/AuctionsIndex";
 import AuctionSales from "./pages/AuctionSales";
 import AuctionPurchases from "./pages/AuctionPurchases";
@@ -16,6 +17,10 @@ import Wishlists from "./pages/Wishlists";
 import Wishlist from "./pages/Wishlist";
 
 const router = createBrowserRouter([
+  {
+    path: "/dashboard",
+    element: <Dashboard />,
+  },
   {
     path: "/leaderboard",
     element: <Leaderboard />,

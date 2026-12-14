@@ -115,7 +115,7 @@ class Player < ApplicationRecord
   end
 
   def national_kit_path
-    national_team&.kit_path || NationalTeam.find_by(code: nationality)&.kit_path
+    national_team&.kit_path || Current.national_kits[nationality]
   end
 
   def profile_national_kit_path
@@ -165,7 +165,7 @@ class Player < ApplicationRecord
   end
 
   def stats_price
-    @stats_price ||= player_season_stats.where(season: Season.second_to_last, tournament: club.tournament).last&.position_price || 1
+    @stats_price ||= price_season_stat&.position_price || 1
   end
 
   def player_bids_by(auction_id)
@@ -181,6 +181,14 @@ class Player < ApplicationRecord
   end
 
   private
+
+  def price_season_stat
+    season = Current.price_season
+    return player_season_stats.where(season: season, tournament: club.tournament).last unless player_season_stats.loaded?
+
+    player_season_stats.select { |stat| stat.season_id == season&.id && stat.tournament_id == club.tournament&.id }
+                       .max_by(&:id)
+  end
 
   def current_club_joins
     club_transfers.select do |transfer|
