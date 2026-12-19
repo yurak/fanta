@@ -6,8 +6,7 @@ module Api
 
     def index
       show_clubs = params[:clubs] == 'true'
-      tournaments = Tournament.active.map { |t| TournamentSerializer.new(t, clubs: show_clubs) }
-      render json: { data: tournaments }
+      render json: { data: Tournament.active.map { |t| TournamentSerializer.new(t, clubs: show_clubs) } }
     end
   end
 end
