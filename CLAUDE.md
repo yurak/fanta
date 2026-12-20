@@ -46,6 +46,17 @@ append it to this list so future sessions don't rediscover it. Keep entries shor
   he just gets no title, no `champion_number`, and no place in `Managers::Leaderboard`, which ranks
   on `UserTitle` rows. An archived fanta league with `title = false` everywhere is correct, not a
   button somebody forgot to press.
+- Two ways a query sneaks back in after you thought you had cached it, both found on 2026-12-20
+  and both silent. `@x ||= something.exists?` NEVER caches a false, so a predicate whose answer is
+  normally `false` re-queries on every call — `Tour#national?` cost 93 identical queries on one
+  match page; memoise with `defined?`. And `.size` on an UNLOADED relation is a `COUNT(*)` every
+  time, so a memoised relation read three times is three counts — `.load` it if the records are
+  going to be read anyway, which also keeps it a Relation for callers that spawn their own `where`.
+- `.includes` on an ASSOCIATION throws away a preload: `current_user.teams.includes(league: :x)`
+  spawns a fresh relation off the association and goes back to the database, so everything
+  `ApplicationController#preload_nav_teams` loaded is discarded. Filter and walk a preloaded
+  association in memory instead (`teams.select { ... }`, as `_mob_header` does). The nav is in
+  the chrome of every page, so getting this wrong is paid for everywhere at once.
 - A team is reused across seasons, so it has MANY joins (`Team has_many :joins`). Never look up
   "the" join by team — scope by season (`Join.current_season`) or go through the auction bid
   (`AuctionBid#join`). Same for admin lists: `Join.pending` alone leaks past-season leftovers.

@@ -127,6 +127,31 @@ RSpec.describe Tour do
     end
   end
 
+  # `||=` would re-run the query every time the answer is false, which is the answer for every
+  # ordinary domestic tour — and the match page asks once per player, so a false that is not cached
+  # cost one query per player. Only `national?` is covered here: `eurocup?` had the same `||=` and
+  # was fixed with it, but it reads an already-loaded association and issues no query either way,
+  # so an example on it would pass with the bug in place and prove nothing.
+  describe 'memoisation of a false answer' do
+    let(:tour) { create(:tour) }
+
+    def queries_in
+      n = 0
+      sub = ActiveSupport::Notifications.subscribe('sql.active_record') do |_name, _s, _f, _id, payload|
+        n += 1 unless payload[:name].to_s =~ /SCHEMA|TRANSACTION/
+      end
+      yield
+      ActiveSupport::Notifications.unsubscribe(sub)
+      n
+    end
+
+    it 'asks the database once for #national?' do
+      tour.national? # the answer is false here, and that is the case `||=` failed to cache
+
+      expect(queries_in { 3.times { tour.national? } }).to eq(0)
+    end
+  end
+
   describe '#eurocup?' do
     context 'with not eurocup tournament' do
       it { expect(tour.eurocup?).to be(false) }

@@ -472,6 +472,86 @@ tidiness, not as an optimisation. The latent bug beside it is the real one: the 
 > half the view time — ~45 ms off a 193 ms median, about 15 of the 66 hours — but that is an estimate
 > from the self-time split, not a measurement of a built change.
 
+### `Api::TournamentsController#index` and `WelcomeController#index`: fixed 2026-12-20
+
+Both were the same bug, and the lograge line said so if read closely: `allocations=568435
+duration=537.86 **view=4.5**`. Four milliseconds of rendering inside half a second.
+
+`Tournament.with_clubs` was written as `includes(:clubs, :leagues).where.not(clubs: { id: nil })`.
+A `where` on the joined table forces `includes` to become an `eager_load`, so every call
+instantiated every club, every league and every national team as Active Record objects. Nothing
+read them: `Player::SeasonStats` and `Stats::Creator` feed the scope into `by_tournament` and want
+ids, `ApplicationHelper#active_tournaments` renders a name and a logo, and `TournamentSerializer`
+touches clubs only when the caller passes `?clubs=true` — which, over 6,655 calls in the fortnight
+to 2026-12-15, **not one caller did**. The `:leagues` half was read by nobody in any mode.
+
+An INNER JOIN drops a tournament with no clubs by itself, so `joins(...).distinct` replaced it and
+`where.not(id: nil)` went away. Measured on production, before and after the deploy:
+
+| | before | after |
+|---|---:|---:|
+| `/` (landing) | 797 ms, 565,313 alloc | **20.5 ms, 6,923** |
+| `/api/tournaments` | ~500 ms, 568,400 alloc | **10.2 ms, 4,035** |
+| `ApplicationHelper#active_tournaments` | 372.8 ms, 134,835 alloc | **5.7 ms, 829** |
+
+The landing page's `db_runtime` fell from 123 ms to 8.8 with it: two eager-load joins of 75 ms each
+simply stopped happening.
+
+Two things worth keeping from how this was found. **`render_layout.action_view` is a separate
+event** — a profiler subscribing only to `render_template|partial|collection` sees the templates sum
+to 15 ms against a `view_runtime` of 164 and looks for a phantom. And **the local figure was
+misleading**: `layouts/application.html.haml` calls `query_diet_widget if Rails.env.development?`,
+which made the layout look like the culprit on a laptop. The honest numbers came from running the
+probe on the production box in the production environment.
+
+One estimate here was wrong and is worth recording as such. From the 372.8 ms the scope cost against
+the page's 792.9, it looked as though only 47% was explained and ~420 ms of other Ruby remained to
+hunt. After the deploy the whole page is 20.5 ms. The eager-loaded objects were costing work
+downstream of the call that measuring the call alone could not see.
+
+### Queries that were asked more than once: fixed 2026-12-20
+
+Three pages profiled on production with a logged-in session, grouping SQL by shape. Every finding
+was the same mistake wearing a different hat — something that should have been kept was not.
+
+| page | queries before | repeated shape |
+|---|---:|---|
+| `MatchesController#show` | 242 | `national_matches ... LIMIT 1` **×93** |
+| `TeamsController#show` | 282 | `COUNT(*) FROM round_players WHERE player_id = ?` **×78** |
+| any page with the nav | — | one `tours` eager-load **per league of the manager** |
+
+**`Tour#national?`** was `@national ||= tournament_round.national_matches.exists?`. The answer is
+`false` for every domestic tour and `||=` never caches a false, so the match page — which asks once
+per player through `match_player.lineup.tour` — was told "no" 93 times by 93 queries. Fixed with
+`defined?`. `Tour#eurocup?` had the same `||=` and was fixed with it, though it costs no query.
+
+**`Player::SeasonStats#season_matches_with_scores`** returned an unloaded relation, and
+`season_scores_count` asks it for `.size` — a `COUNT(*)` on every call, never cached. The team page
+calls three such methods per player. Adding `.load` keeps it a Relation, so `season_cards_count` and
+`sixty_minutes_plus` still spawn their own `where`, but `.size` now reads records that the very next
+line was going to load anyway. A 26-man squad went from **136 queries and 263 ms to 84 and 125**.
+
+**The nav** was the one with reach, because `layouts/_left_nav` renders on every page. It drew a
+link per league through `League#active_tour`, resolved from the database once per league.
+`preload_nav_teams` now loads `tours: :tournament_round`, and the partial no longer writes
+`current_user.teams.includes(league: :tournament)` — **`.includes` on an association spawns a fresh
+relation and re-queries, discarding the preload entirely**. `_mob_header` never had that problem: it
+uses `current_user.teams.select { ... }`, which filters in memory. A league page for a manager with
+26 teams went from **69 queries to 43**.
+
+The `tournament_round` half of that preload is load-bearing and easy to drop by accident.
+`active_tour` switches to `earliest_loaded_tour` the moment `tours` is loaded, and that path scores
+through `loaded_deadline_key`, which returns `Float::INFINITY` for any tour whose `tournament_round`
+is not loaded. Preload `tours` alone and every league in the nav quietly picks a different active
+tour. Verified before shipping: **499 league/tour pairs across 25 managers, both paths agreeing on
+every one**.
+
+Still open on those pages: `Season.last` runs once per Player instance (28 times on the team page,
+1.2 ms) and is left alone — memoising it at class level would outlive a season change, and there is
+no cache store configured. `tournament_rounds IN (?)` still runs per player. `LineupsController#show`
+and `ClubsController#show` were not profiled: the paths used in the scan returned 301, and the
+former is third by total time in the table above while the latter has the worst median of all.
+
 ## 8. Wiring it up
 
 Both accounts have to be created by a human; neither step below can be done from a session.
