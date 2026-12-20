@@ -6,14 +6,25 @@ RSpec.describe 'Api::Dashboard' do
     properties: {
       id: { type: :integer },
       league: { type: :object,
-                properties: { id: { type: :integer }, name: { type: :string },
+                properties: { id: { type: :integer }, name: { type: :string }, mode: { type: :string },
                               logo: { type: :string }, path: { type: :string } } },
       team: { type: :object,
-              properties: { id: { type: :integer }, name: { type: :string }, logo: { type: :string } } },
+              properties: { id: { type: :integer }, name: { type: :string }, code: { type: :string },
+                            logo: { type: :string } } },
       tour: { type: :object, nullable: true,
               properties: { id: { type: :integer }, number: { type: :integer }, state: { type: :string },
                             deadline: { type: :string, nullable: true }, lineup_set: { type: :boolean },
                             path: { type: :string } } },
+      match: { type: :object, nullable: true,
+               properties: { opponent: { type: :object, nullable: true,
+                                         properties: { name: { type: :string }, code: { type: :string },
+                                                       logo: { type: :string } } },
+                             my_score: { type: :number, nullable: true },
+                             my_goals: { type: :integer, nullable: true },
+                             opponent_score: { type: :number, nullable: true },
+                             opponent_goals: { type: :integer, nullable: true },
+                             position: { type: :integer, nullable: true },
+                             path: { type: :string, nullable: true } } },
       auction: { type: :object, nullable: true,
                  properties: { id: { type: :integer }, number: { type: :integer, nullable: true },
                                state: { type: :string }, deadline: { type: :string, nullable: true },
@@ -113,6 +124,75 @@ RSpec.describe 'Api::Dashboard' do
             get '/api/dashboard'
 
             expect(row['tour']['lineup_set']).to be(true)
+          end
+        end
+
+        context 'with a round being played' do
+          let(:round) { create(:tournament_round, tournament: league.tournament, deadline: 2.hours.ago) }
+          let!(:tour) { create(:locked_tour, league: league, number: 14, tournament_round: round) }
+          let(:rival) { create(:team, league: league, human_name: 'Milan', code: 'MIL') }
+
+          before do
+            create(:match, tour: tour, host: team, guest: rival)
+            create(:lineup, tour: tour, team: team, final_score: 85.4, final_goals: 2)
+            create(:lineup, tour: tour, team: rival, final_score: 79.1, final_goals: 1)
+          end
+
+          it 'carries the fixture from the manager end of it' do
+            get '/api/dashboard'
+
+            expect(row['match']).to include('my_score' => 85.4, 'my_goals' => 2,
+                                            'opponent_score' => 79.1, 'opponent_goals' => 1)
+          end
+
+          it 'names the opponent by its short code, which is what the card has room for' do
+            get '/api/dashboard'
+
+            expect(row['match']['opponent']).to include('name' => 'Milan', 'code' => 'MIL')
+          end
+
+          it 'links the fixture to its match page' do
+            get '/api/dashboard'
+
+            expect(row['match']['path']).to eq("/matches/#{Match.last.id}")
+          end
+
+          # Mantra rounds are played as fixtures, so nobody is ranked and the card draws goals
+          # rather than a place.
+          it 'leaves the place empty' do
+            get '/api/dashboard'
+
+            expect(row['match']['position']).to be_nil
+          end
+        end
+
+        # A fanta round ranks every manager against every other instead of pairing them, so there
+        # is no fixture, no opponent and no goals — a place and a score.
+        context 'with a fanta round being played' do
+          let(:round) { create(:tournament_round, tournament: league.tournament, deadline: 2.hours.ago) }
+          let!(:tour) { create(:locked_tour, league: league, number: 14, tournament_round: round) }
+
+          before { create(:lineup, tour: tour, team: team, final_score: 76.2, position: 3) }
+
+          it 'carries the place and the score, and no opponent' do
+            get '/api/dashboard'
+
+            expect(row['match']).to include('position' => 3, 'my_score' => 76.2, 'opponent' => nil,
+                                            'path' => nil)
+          end
+        end
+
+        # The card draws a fanta league differently on both counts the mode decides: the round is
+        # ranked rather than paired, and the auction line is left out entirely — no fanta league on
+        # production has ever held an auction, so the alternative is "none planned" under every one
+        # of them for good.
+        context 'when the league is fanta' do
+          let(:league) { create(:active_league, name: 'Fanta Uno', tournament: create(:fanta_tournament)) }
+
+          it 'says which mode the league is' do
+            get '/api/dashboard'
+
+            expect(row['league']['mode']).to eq('fanta')
           end
         end
 

@@ -17,9 +17,15 @@
   color: #847577;
 }
 
+// `align-items: start`, or grid stretches every card in a row to the tallest of them. A fanta
+// league carries neither a fixture line nor an auction block, so its card was a third empty below
+// the round — which reads as something failing to load rather than as a league with less to say.
+// On a phone the grid is one column, where a row holds a single card and stretching is a no-op,
+// which is why the hole only ever showed on a wide screen.
 .cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+  align-items: start;
   gap: 16px;
   margin-bottom: 64px;
 }
@@ -136,6 +142,120 @@
   margin-top: 2px;
 }
 
+// The fixture, drawn as the tour page draws it (tours.scss `.round-match-result` and
+// `.mob-round-match-closed`): the two sides facing each other with the goals between them in a
+// filled box — purple while the round is being played, near-black once it is closed — and the team
+// scores flanking it in the same navy. Keeping the vocabulary means a manager who has seen the
+// round page recognises this without being taught it twice.
+.match {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  column-gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid #e5e6e4;
+}
+
+.matchTeam {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.matchTeamGuest {
+  justify-content: flex-end;
+}
+
+.matchLogo {
+  width: 28px;
+  height: 28px;
+  flex: none;
+}
+
+.matchCode {
+  font-family: "Nunito SemiBold", sans-serif;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.matchMiddle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.matchScore {
+  font-family: "Nunito ExtraBold", sans-serif;
+  font-size: 18px;
+  line-height: 24px;
+  color: #040052;
+  min-width: 38px;
+  text-align: center;
+}
+
+.matchGoals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-width: 56px;
+  padding: 4px 0;
+  border-radius: 4px;
+  background: #ba44f1;
+  color: #f4f4f4;
+  font-family: "Nunito ExtraBold", sans-serif;
+  font-size: 16px;
+  line-height: 22px;
+  text-align: center;
+
+  span:first-child {
+    border-right: 1px solid #eac6fb70;
+  }
+}
+
+.matchGoalsDone {
+  background: #181715;
+
+  span:first-child {
+    border-right: 1px solid #847577;
+  }
+}
+
+.match:hover .matchGoals {
+  background: #261fff;
+
+  span:first-child {
+    border-right: 1px solid #006ef5;
+  }
+}
+
+// A fanta round instead of a fixture: place, team, and the score pushed out to the right edge
+// rather than sitting in the middle where the goal box would be.
+.matchSolo {
+  grid-template-columns: auto 1fr auto;
+}
+
+.matchPosition {
+  font-family: "Nunito ExtraBold", sans-serif;
+  font-size: 16px;
+  line-height: 24px;
+  min-width: 24px;
+  text-align: center;
+  color: #847577;
+}
+
+.matchSolo .matchScore {
+  text-align: right;
+}
+
+.matchVs {
+  font-family: "Nunito SemiBold", sans-serif;
+  font-size: 14px;
+  color: #847577;
+}
+
 .badge {
   justify-self: end;
   font-family: "Nunito SemiBold", sans-serif;
@@ -197,17 +317,27 @@
 
   .block {
     padding: 12px;
-    grid-template-columns: 24px 1fr;
-    row-gap: 6px;
   }
 
+  // The lineup badge keeps its own column on a phone rather than dropping to a row of its own
+  // underneath the text, where it read as a caption of the deadline instead of a state of the
+  // round. `align-self: start` then lines it up with the round number, not with the middle of the
+  // state and deadline lines stacked below it.
   .badge {
-    grid-column: 2;
-    justify-self: start;
+    align-self: start;
   }
 
   .blockState {
     display: block;
     margin-left: 0;
+  }
+
+  // The auction keeps its state on the number's line, the way it reads on a wide screen. It can
+  // afford to where the tour cannot: the auction badge is one word ("Продажі", "Триває") against a
+  // whole phrase on the lineup badge, so that line still has room. Two classes rather than one, so
+  // the rule wins on specificity instead of on the order Sass happens to emit it in.
+  .blockState.blockStateInline {
+    display: inline;
+    margin-left: 8px;
   }
 }

@@ -91,6 +91,23 @@ RSpec.describe Managers::Dashboard do
       it 'sorts it below a tour the manager can still set' do
         expect(rows.map(&:league)).to eq([league, later_league, in_play, undated_league])
       end
+
+      # Nothing can be done about either, but a round being played has live scores and your lineup
+      # in them; a round that has not opened has nothing to look at yet.
+      context 'with another league whose tour has not opened' do
+        let(:not_open) { create(:active_league) }
+
+        before do
+          create(:team, user: user, league: not_open)
+          create(:tour, league: not_open,
+                        tournament_round: create(:tournament_round, tournament: not_open.tournament,
+                                                                    deadline: 6.days.from_now))
+        end
+
+        it 'puts the tour in play above the one that has not opened' do
+          expect(rows.map(&:league)).to eq([league, later_league, in_play, not_open, undated_league])
+        end
+      end
     end
 
     context 'with a league whose tour is played out' do
@@ -164,11 +181,28 @@ RSpec.describe Managers::Dashboard do
       expect(rows.first.tour_state).to eq(:in_play)
     end
 
-    # A rescheduled tour stays postponed and is never re-locked, so it counts as in play too.
-    it 'is :in_play for a postponed tour' do
+    # A rescheduled tour stays postponed and is never re-locked, so it is a state of its own: its
+    # matches are still played and scored, but some of them are ahead rather than under way.
+    it 'is :postponed for a postponed tour' do
       create(:postponed_tour, league: league, tournament_round: round(1.hour.ago))
 
-      expect(rows.first.tour_state).to eq(:in_play)
+      expect(rows.first.tour_state).to eq(:postponed)
+    end
+
+    def join_a_league_whose_tour_has_not_opened
+      other = create(:active_league)
+      create(:team, user: user, league: other)
+      create(:tour, league: other,
+                    tournament_round: create(:tournament_round, tournament: other.tournament,
+                                                                deadline: 5.days.from_now))
+    end
+
+    # Same tier as a locked round, so splitting the two changed the wording and nothing else.
+    it 'ranks a postponed tour level with one in play' do
+      create(:postponed_tour, league: league, tournament_round: round(1.hour.ago))
+      join_a_league_whose_tour_has_not_opened
+
+      expect(rows.map(&:tour_state)).to eq(%i[postponed upcoming])
     end
 
     it 'is :upcoming for a tour that is not open yet' do
@@ -215,6 +249,104 @@ RSpec.describe Managers::Dashboard do
       create(:lineup, tour: tour, team: create(:team, league: league))
 
       expect(rows.first.lineup_set).to be(false)
+    end
+  end
+
+  describe 'the fixture' do
+    let!(:tour) { create(:locked_tour, league: league, tournament_round: round(2.hours.ago)) }
+    let(:opponent) { create(:team, league: league) }
+
+    def play(host, guest)
+      create(:match, tour: tour, host: host, guest: guest)
+      create(:lineup, tour: tour, team: host, final_score: 85.4, final_goals: 2)
+      create(:lineup, tour: tour, team: guest, final_score: 79.1, final_goals: 1)
+    end
+
+    context 'when the manager is the host' do
+      before { play(team, opponent) }
+
+      it 'names the opponent' do
+        expect(rows.first.opponent).to eq(opponent)
+      end
+
+      it 'carries his own lineup' do
+        expect(rows.first.my_lineup.final_score.to_f).to eq(85.4)
+      end
+
+      it 'carries the opponent lineup' do
+        expect(rows.first.opponent_lineup.final_score.to_f).to eq(79.1)
+      end
+    end
+
+    # The fixture is stored one way round and read from either end, so the side the manager is on
+    # decides which lineup is "his" — getting this backwards would show every away manager his
+    # opponent's score as his own.
+    context 'when the manager is the guest' do
+      before { play(opponent, team) }
+
+      it 'names the opponent' do
+        expect(rows.first.opponent).to eq(opponent)
+      end
+
+      it 'carries his own lineup' do
+        expect(rows.first.my_lineup.final_score.to_f).to eq(79.1)
+      end
+
+      it 'carries the opponent lineup' do
+        expect(rows.first.opponent_lineup.final_score.to_f).to eq(85.4)
+      end
+    end
+
+    context 'without a fixture' do
+      before { create(:lineup, tour: tour, team: team, final_score: 84.0) }
+
+      it 'has no opponent' do
+        expect(rows.first.opponent).to be_nil
+      end
+
+      # A fanta league plays no fixtures, so the manager's own score is all there is — and it must
+      # still arrive, or the card has nothing to show.
+      it 'still carries his own lineup' do
+        expect(rows.first.my_lineup.final_score.to_f).to eq(84.0)
+      end
+    end
+  end
+
+  # Fixtures and lineups are fetched for every league at once. Asked per row they would be four
+  # more queries per league on a page whose whole point is the manager who plays in twenty.
+  describe 'the cost of the fixtures' do
+    def manager_playing_in(league_count)
+      create(:user).tap do |manager|
+        league_count.times { play_a_round_for(manager) }
+      end
+    end
+
+    def play_a_round_for(manager)
+      other = create(:active_league)
+      mine = create(:team, user: manager, league: other)
+      tour = create(:locked_tour, league: other,
+                                  tournament_round: create(:tournament_round, tournament: other.tournament,
+                                                                              deadline: 2.hours.ago))
+      rival = create(:team, league: other)
+      create(:match, tour: tour, host: mine, guest: rival)
+      create(:lineup, tour: tour, team: mine)
+      create(:lineup, tour: tour, team: rival)
+    end
+
+    def queries_for(league_count)
+      manager = manager_playing_in(league_count)
+
+      n = 0
+      sub = ActiveSupport::Notifications.subscribe('sql.active_record') do |_name, _s, _f, _id, payload|
+        n += 1 unless payload[:name].to_s =~ /SCHEMA|TRANSACTION/
+      end
+      described_class.call(manager).each { |row| [row.opponent, row.my_lineup, row.opponent_lineup] }
+      ActiveSupport::Notifications.unsubscribe(sub)
+      n
+    end
+
+    it 'costs the same for five leagues as for two' do
+      expect(queries_for(5)).to eq(queries_for(2))
     end
   end
 

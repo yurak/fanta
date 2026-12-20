@@ -546,11 +546,45 @@ is not loaded. Preload `tours` alone and every league in the nav quietly picks a
 tour. Verified before shipping: **499 league/tour pairs across 25 managers, both paths agreeing on
 every one**.
 
+#### What it actually bought, measured on production after the deploy
+
+The scope fix and the query fixes landed on different releases, and they did not land equally.
+
+`Tournament.with_clubs`, deployed 2026-12-20 09:30, read off Loki as hourly medians:
+
+| endpoint | 00:00–09:00 | 11:00–12:00 |
+|---|---:|---:|
+| `WelcomeController#index` | 461–622 ms | **26 ms** |
+| `Api::TournamentsController#index` | 528–861 ms | **15–20 ms** |
+
+The query fixes, deployed 11:45, removed the queries they were meant to remove and **almost no
+time with them**:
+
+| page | queries | total |
+|---|---|---|
+| `/matches/…` | 242 → **143** | 512 ms → 442 ms |
+| `/teams/…` | 282 → **197** | 506 ms → 582 ms |
+
+The arithmetic was there to be read before any of this was written and was not: the profile that
+found the 93 `national_matches` calls also priced them at **1.7 ms for all 93 together**. Removing
+them saves two milliseconds in five hundred. Loki agrees — `MatchesController#show` sits where it
+sat, 476–536 ms. The team page's 78 counts were worth more, 43.5 ms of 506, but its hourly median
+swings between 0.7 ms and 840 ms on traffic that sparse, so nothing is visible there either.
+
+**Query count and time are different metrics, and only one of them is the goal.** Ninety-three cheap
+indexed `EXISTS` cost less than a single bad join. The fixes are still right — less load on the
+database, less garbage — but they are not what makes these two pages faster.
+
+What would: on the match page `db` is 95 ms of 442, on the team page 133 of 582. **Three quarters of
+both is Ruby and rendering**, which is the same shape as `ToursController#show` above and the same
+answer — backlog item 12, caching the chrome, not more query work.
+
 Still open on those pages: `Season.last` runs once per Player instance (28 times on the team page,
-1.2 ms) and is left alone — memoising it at class level would outlive a season change, and there is
-no cache store configured. `tournament_rounds IN (?)` still runs per player. `LineupsController#show`
-and `ClubsController#show` were not profiled: the paths used in the scan returned 301, and the
-former is third by total time in the table above while the latter has the worst median of all.
+1.4 ms) and is left alone — memoising it at class level would outlive a season change, and there is
+no cache store configured. `tournament_rounds IN (?)` still runs per player, 27 times for 18.9 ms.
+`LineupsController#show` and `ClubsController#show` were not profiled: the paths used in the scan
+returned 301, and the former is third by total time in the table above while the latter has the
+worst median of all.
 
 ## 8. Wiring it up
 

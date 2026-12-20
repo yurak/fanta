@@ -3,12 +3,16 @@ module Managers
     Row = Struct.new(
       :league, :team,
       :tour, :tour_state, :tour_deadline, :lineup_set,
+      :match, :opponent, :my_lineup, :opponent_lineup,
       :auction, :auction_state, :auction_deadline, :auction_month, :auction_round,
       keyword_init: true
     )
 
-    IN_PLAY_STATUSES = %w[locked postponed].freeze
-    STATE_PRIORITY = { open: 0, upcoming: 1, in_play: 2, finished: 3 }.freeze
+    # `postponed` shares a tier with `in_play` deliberately: it is the same situation for the
+    # manager — his lineup is locked in and scores are arriving — and only the wording differs,
+    # because a rescheduled round has matches still ahead of it. Equal tiers leave the order of
+    # these two decided by deadline, exactly as it was when they were one state.
+    STATE_PRIORITY = { open: 0, in_play: 1, postponed: 1, upcoming: 2, finished: 3 }.freeze
     RUNNING_AUCTION_STATES = %i[sales bids live].freeze
 
     def initialize(user)
@@ -45,8 +49,20 @@ module Managers
         league: league, team: team,
         tour: tour, tour_state: tour_state(tour), tour_deadline: tour&.tournament_round&.deadline,
         lineup_set: tour ? lineup_pairs.include?([tour.id, team.id]) : false,
+        **fixture_fields(tour, team),
         **auction_fields(league)
       )
+    end
+
+    def fixture_fields(tour, team)
+      match = tour && matches_by_pair[[tour.id, team.id]]
+      opponent = match && (match.host_id == team.id ? match.guest : match.host)
+
+      {
+        match: match, opponent: opponent,
+        my_lineup: tour && lineups_by_pair[[tour.id, team.id]],
+        opponent_lineup: opponent && lineups_by_pair[[tour.id, opponent.id]]
+      }
     end
 
     def sort_key(row)
@@ -70,25 +86,54 @@ module Managers
       RUNNING_AUCTION_STATES.include?(row.auction_state)
     end
 
+    # A rescheduled round is never re-locked — it stays `postponed` while its matches are played —
+    # so it is told apart from `locked` by name only, and everything that follows from "the round
+    # is under way" (the score line, the head colour, the rank) still applies to it.
     def tour_state(tour)
       return nil unless tour
       return :open if tour.set_lineup?
-      return :in_play if IN_PLAY_STATUSES.include?(tour.status)
+      return :in_play if tour.locked?
+      return :postponed if tour.postponed?
       return :finished if tour.closed?
 
       :upcoming
     end
 
     def lineup_pairs
-      @lineup_pairs ||= begin
-        tour_ids = teams.filter_map { |team| team.league.active_tour&.id }
+      @lineup_pairs ||= lineups_by_pair.keys.to_set
+    end
 
-        if tour_ids.empty?
-          Set.new
-        else
-          ::Lineup.where(tour_id: tour_ids, team_id: teams.map(&:id)).pluck(:tour_id, :team_id).to_set
-        end
-      end
+    def active_tour_ids
+      @active_tour_ids ||= teams.filter_map { |team| team.league.active_tour&.id }
+    end
+
+    def matches_by_pair
+      @matches_by_pair ||= load_matches_by_pair
+    end
+
+    def load_matches_by_pair
+      return {} if active_tour_ids.empty?
+
+      team_ids = teams.map(&:id)
+      ::Match.where(tour_id: active_tour_ids)
+             .where('host_id IN (:ids) OR guest_id IN (:ids)', ids: team_ids)
+             .includes(:host, :guest)
+             .each_with_object({}) do |match, acc|
+               acc[[match.tour_id, match.host_id]] = match if team_ids.include?(match.host_id)
+               acc[[match.tour_id, match.guest_id]] = match if team_ids.include?(match.guest_id)
+             end
+    end
+
+    def lineups_by_pair
+      @lineups_by_pair ||= load_lineups_by_pair
+    end
+
+    def load_lineups_by_pair
+      return {} if active_tour_ids.empty?
+
+      wanted = teams.map(&:id) + matches_by_pair.values.flat_map { |m| [m.host_id, m.guest_id] }
+      ::Lineup.where(tour_id: active_tour_ids, team_id: wanted.uniq)
+              .index_by { |lineup| [lineup.tour_id, lineup.team_id] }
     end
 
     def auction_fields(league)

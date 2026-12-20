@@ -2,9 +2,13 @@ import cn from "classnames";
 import { useTranslation } from "react-i18next";
 import Skeleton from "react-loading-skeleton";
 import PageLayout from "@/layouts/PageLayout";
+import Button from "@/ui/Button";
 import EmptyState from "@/ui/EmptyState";
 import { useDashboard } from "@/api/query/useDashboard";
-import { AuctionState, IDashboardAuction, IDashboardRow, IDashboardTour } from "@/interfaces/Dashboard";
+import {
+  AuctionState, IDashboardAuction, IDashboardMatch, IDashboardRow, IDashboardTeam, IDashboardTour,
+  LeagueMode, TourState,
+} from "@/interfaces/Dashboard";
 import styles from "./Dashboard.module.scss";
 
 // Deadlines arrive as instants and are shown in the zone the manager chose at sign-up, which is
@@ -19,7 +23,7 @@ const formatDeadline = (iso: string, locale: string, timeZone?: string) =>
 
 // A lineup only answers a question while the tour is open or being played: before a tour opens
 // there is nothing to set, and once the league is over the badge is noise.
-const LINEUP_STATES = ["open", "in_play"];
+const LINEUP_STATES = ["open", "in_play", "postponed"];
 
 const TourBlock = ({ tour, timeZone }: { tour: IDashboardTour | null, timeZone?: string }) => {
   const { t, i18n } = useTranslation();
@@ -49,6 +53,86 @@ const TourBlock = ({ tour, timeZone }: { tour: IDashboardTour | null, timeZone?:
       )}
     </a>
   );
+};
+
+// A score is worth showing once there is one: while the matches are played and after they are.
+// Before kickoff the fixture is still worth a line — knowing who you are drawn against is half of
+// why the round matters — so the sides show with a "vs" between them, not a 0:0 meaning "not
+// started".
+const SCORE_STATES = ["in_play", "postponed", "finished"];
+
+const formatScore = (score: number | null) => (score === null ? "–" : score.toFixed(1));
+
+// The tour page marks the top three of a fanta round with a medal instead of a number, and a
+// manager who has seen it there looks for the same thing here (ApplicationHelper#position_number).
+const MEDALS = ["🥇", "🥈", "🥉"];
+
+const positionLabel = (position: number) => MEDALS[position - 1] ?? position;
+
+// A fanta round has no fixture: everyone is ranked against everyone, so the row is the tour page's
+// own fanta row — place on the left, then the team, then the score out at the right edge
+// (`.lineup-team-position` / `.lineup-result` in tours.scss).
+const FantaRow = ({ match, team }: { match: IDashboardMatch, team: IDashboardTeam }) => (
+  <div className={cn(styles.match, styles.matchSolo)}>
+    <div className={styles.matchPosition}>{match.position ? positionLabel(match.position) : null}</div>
+    <div className={styles.matchTeam}>
+      <img className={styles.matchLogo} src={team.logo} alt="" />
+      <span className={styles.matchCode}>{team.code}</span>
+    </div>
+    <div className={styles.matchScore}>{formatScore(match.my_score)}</div>
+  </div>
+);
+
+// Drawn the way the tour page draws a fixture, so the same match reads the same in both places:
+// the two sides facing each other with the goals between them in a filled box. Short team codes
+// rather than full names, which is what the mobile tour page does and for the same reason — a card
+// in this grid is no wider than a phone.
+const MatchBlock = ({ match, team, tourState, mode }: {
+  match: IDashboardMatch | null, team: IDashboardTeam, tourState?: TourState, mode: LeagueMode,
+}) => {
+  if (!match) return null;
+
+  const showScore = SCORE_STATES.includes(tourState ?? "");
+
+  // Fanta before kickoff has no place and no score yet, so the row would say nothing. The mode
+  // decides this, not a missing opponent: a mantra manager with no fixture this round has nothing
+  // to draw either, and drawing him a fanta row would invent a ranking his league does not keep.
+  if (mode === "fanta") return showScore ? <FantaRow match={match} team={team} /> : null;
+  if (!match.opponent) return null;
+
+  const body = (
+    <>
+      <div className={styles.matchTeam}>
+        <img className={styles.matchLogo} src={team.logo} alt="" />
+        <span className={styles.matchCode}>{team.code}</span>
+      </div>
+      <div className={styles.matchMiddle}>
+        {showScore ? (
+          <>
+            <span className={styles.matchScore}>{formatScore(match.my_score)}</span>
+            <div className={cn(styles.matchGoals, tourState === "finished" && styles.matchGoalsDone)}>
+              <span>{match.my_goals ?? 0}</span>
+              <span>{match.opponent_goals ?? 0}</span>
+            </div>
+            <span className={styles.matchScore}>{formatScore(match.opponent_score)}</span>
+          </>
+        ) : (
+          // Literal, like the tour page writes it (`_round_matches`, `_mob_mantra_matches`) — not
+          // an untranslated string. Ukrainian managers read "vs" there already, and the one word
+          // that would translate it, "проти", does not fit a slot this narrow.
+          <span className={styles.matchVs}>vs</span>
+        )}
+      </div>
+      <div className={cn(styles.matchTeam, styles.matchTeamGuest)}>
+        <span className={styles.matchCode}>{match.opponent.code}</span>
+        <img className={styles.matchLogo} src={match.opponent.logo} alt="" />
+      </div>
+    </>
+  );
+
+  return match.path
+    ? <a className={styles.match} href={match.path}>{body}</a>
+    : <div className={styles.match}>{body}</div>;
 };
 
 const auctionState = (auction: IDashboardAuction) =>
@@ -86,7 +170,7 @@ const AuctionBlock = ({ auction, timeZone }: { auction: IDashboardAuction | null
       <div className={styles.blockBody}>
         <div className={styles.blockTitle}>
           {t("dashboard.auction", { number: auction.number })}
-          <span className={styles.blockState}>
+          <span className={cn(styles.blockState, styles.blockStateInline)}>
             {auction.state === "bids" && auction.round_number
               ? t("dashboard.auction_bids", { number: auction.round_number })
               : t(auctionState(auction))}
@@ -110,7 +194,7 @@ const AuctionBlock = ({ auction, timeZone }: { auction: IDashboardAuction | null
 // colour only repeats what the badge already says in words; it never carries the state on its own.
 const headStyle = (tour: IDashboardTour | null) => {
   if (!tour) return undefined;
-  if (tour.state === "in_play") return styles.headPlaying;
+  if (tour.state === "in_play" || tour.state === "postponed") return styles.headPlaying;
   if (tour.state !== "open") return undefined;
 
   return tour.lineup_set ? styles.headReady : styles.headAction;
@@ -124,7 +208,8 @@ const LeagueCard = ({ row, timeZone }: { row: IDashboardRow, timeZone?: string }
       <div className={styles.cardTeam}>{row.team.name}</div>
     </a>
     <TourBlock tour={row.tour} timeZone={timeZone} />
-    <AuctionBlock auction={row.auction} timeZone={timeZone} />
+    <MatchBlock match={row.match} team={row.team} tourState={row.tour?.state} mode={row.league.mode} />
+    {row.league.mode === "mantra" && <AuctionBlock auction={row.auction} timeZone={timeZone} />}
   </div>
 );
 
@@ -151,7 +236,11 @@ const Dashboard = () => {
         <div className={styles.subtitle}>{t("dashboard.subtitle")}</div>
       </div>
       {!rows || rows.length === 0 ? (
-        <EmptyState title={t("dashboard.empty_title")} description={t("dashboard.empty_text")} />
+        <EmptyState
+          title={t("dashboard.empty_title")}
+          description={t("dashboard.empty_text")}
+          actions={<Button href="/joins">{t("dashboard.empty_action")}</Button>}
+        />
       ) : (
         <div className={styles.cards}>
           {rows.map((row) => (

@@ -60,6 +60,10 @@ class User < ApplicationRecord
     admin? || moderator?
   end
 
+  def active_leagues?
+    teams.any? { |team| team.league&.active? }
+  end
+
   def team_by_league(league)
     teams.find_by(league_id: league&.id)
   end
