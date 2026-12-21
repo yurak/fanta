@@ -33,6 +33,14 @@
     padding-bottom: 8px;
   }
 
+  // Heading with its own action beside it, rather than a link stranded on a row of its own.
+  .user-section-title-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
   .user-section-subtitle {
     font-family: 'Nunito Regular';
     font-size: 16px;
