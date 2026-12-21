@@ -107,6 +107,36 @@ RSpec.describe 'tours rake tasks' do # rubocop:disable RSpec/DescribeClass
 
         expect(Standings::Updater).not_to have_received(:call)
       end
+
+      # Nothing in play is an ordinary pass, not an outage: the cron runs every 15 minutes and most
+      # of those are quiet. Failing here would make the check cry wolf around the clock.
+      it 'succeeds' do
+        expect { Rake::Task['tours:live_inject'].invoke }.not_to raise_error
+      end
+    end
+
+    # Every injector call is rescued so one bad match cannot take the pass down, which means a pass
+    # where every match failed is indistinguishable from a quiet one unless the task says so.
+    context 'when the source answered for none of the live matches' do
+      before do
+        allow(Tours::LiveInjector).to receive(:call)
+          .and_return({ candidates: 3, with_data: 0, failures: 3 })
+      end
+
+      it 'exits non-zero' do
+        expect { Rake::Task['tours:live_inject'].invoke }.to raise_error(SystemExit)
+      end
+    end
+
+    context 'when the source answered for some of them' do
+      before do
+        allow(Tours::LiveInjector).to receive(:call)
+          .and_return({ candidates: 3, with_data: 1, failures: 2 })
+      end
+
+      it 'succeeds' do
+        expect { Rake::Task['tours:live_inject'].invoke }.not_to raise_error
+      end
     end
   end
 end

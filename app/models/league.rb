@@ -113,7 +113,7 @@ class League < ApplicationRecord
   def earliest_queried_tour
     closed = Tour.statuses[:closed]
 
-    tours.left_joins(:tournament_round)
+    tours.eager_load(:tournament_round)
          .reorder(Arel.sql(<<~SQL.squish))
            CASE
              WHEN tours.status = #{Tour.statuses[:set_lineup]} THEN 0

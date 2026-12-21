@@ -514,6 +514,29 @@ RSpec.describe Player do
         expect(player.season_matches_with_scores).not_to eq(player.round_players)
       end
     end
+
+    # It is memoised AND loaded. Without the load it stays a relation, and `#season_scores_count`
+    # asks it for `.size` — a COUNT(*) every call, never cached. The team page calls three such
+    # methods per player, so a 26-man squad was issuing 78 counts for records it then loaded anyway.
+    context 'when the stats are read more than once' do
+      let(:player) { create(:player, :with_scores) }
+
+      def queries_in
+        n = 0
+        sub = ActiveSupport::Notifications.subscribe('sql.active_record') do |_name, _s, _f, _id, payload|
+          n += 1 unless payload[:name].to_s =~ /SCHEMA|TRANSACTION/
+        end
+        yield
+        ActiveSupport::Notifications.unsubscribe(sub)
+        n
+      end
+
+      it 'does not go back to the database to count them again' do
+        player.season_matches_with_scores
+
+        expect(queries_in { 3.times { player.season_scores_count } }).to eq(0)
+      end
+    end
   end
 
   describe '#season_ec_matches_with_scores' do

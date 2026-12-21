@@ -60,10 +60,11 @@ namespace :tours do
       rounds = TournamentRound.live_scores_candidates.to_a
       budget = Scores::ScrapeBudget.new
       results = rounds.map { |t_round| Tours::LiveInjector.call(t_round, budget: budget) }
+      candidates = results.sum { |result| result[:candidates] }
+      with_data = results.sum { |result| result[:with_data] }
 
       Scores::ScrapeAlert.call(
-        candidates: results.sum { |result| result[:candidates] },
-        with_data: results.sum { |result| result[:with_data] },
+        candidates: candidates, with_data: with_data,
         failures: results.sum { |result| result[:failures] },
         tournaments: rounds.map { |t_round| t_round.tournament.name }.uniq
       )
@@ -71,6 +72,8 @@ namespace :tours do
       rounds.map { |t_round| [t_round.tournament, t_round.season] }.uniq.each do |tournament, season|
         Standings::Updater.call(tournament, season: season)
       end
+
+      abort("tours:live_inject: no data for any of #{candidates} live matches") if candidates.positive? && with_data.zero?
     end
   end
 

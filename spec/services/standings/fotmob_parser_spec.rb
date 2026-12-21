@@ -63,4 +63,64 @@ RSpec.describe Standings::FotmobParser do
 
     it { is_expected.to eq([]) }
   end
+
+  # RestClient follows 301, 302 and 307 on its own but not 308, and the bare table url is exactly
+  # what FotMob answers with a 308 to the slugged one. Unhandled, it froze every league table.
+  describe 'a 308 on the bare table url' do
+    let(:bare_url) { 'https://www.fotmob.com/leagues/441/table' }
+    let(:slug_url) { 'https://www.fotmob.com/leagues/441/table/premier-league' }
+
+    def permanent_redirect(location)
+      RestClient::PermanentRedirect.new(instance_double(RestClient::Response, headers: { location: location }))
+    end
+
+    def answer(url, with:)
+      stub = allow(RestClient::Request).to receive(:execute).with(hash_including(url: url))
+      with.is_a?(String) ? stub.and_return(with) : stub.and_raise(with)
+    end
+
+    before { answer(slug_url, with: page({ 'table' => { 'all' => [row] } })) }
+
+    context 'with an absolute Location' do
+      before { answer(bare_url, with: permanent_redirect(slug_url)) }
+
+      it 'parses the table behind the redirect' do
+        expect(parse.pluck(:team_name)).to eq(['Polissya Zhytomyr'])
+      end
+
+      it 'asks for the slugged url' do
+        parse
+
+        expect(RestClient::Request).to have_received(:execute).with(hash_including(url: slug_url))
+      end
+    end
+
+    # A Location header is allowed to be a path, and FotMob's is.
+    context 'with a relative Location' do
+      before { answer(bare_url, with: permanent_redirect('/leagues/441/table/premier-league')) }
+
+      it 'resolves it against the url it asked for' do
+        expect(parse.pluck(:team_name)).to eq(['Polissya Zhytomyr'])
+      end
+    end
+
+    context 'with no Location to follow' do
+      before { answer(bare_url, with: permanent_redirect(nil)) }
+
+      it { is_expected.to eq([]) }
+    end
+
+    context 'when the redirect never settles' do
+      before { answer(bare_url, with: permanent_redirect(bare_url)) }
+
+      it { is_expected.to eq([]) }
+
+      it 'stops instead of looping forever' do
+        parse
+
+        expect(RestClient::Request).to have_received(:execute)
+          .with(hash_including(url: bare_url)).exactly(described_class::MAX_REDIRECTS + 1).times
+      end
+    end
+  end
 end

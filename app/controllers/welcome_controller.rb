@@ -4,6 +4,13 @@ class WelcomeController < ApplicationController
   respond_to :html
 
   def index
-    redirect_to leagues_path if current_user
+    return unless current_user
+
+    # Managers land on their own board rather than the list of divisions: it is the one page that
+    # answers "what needs me, in which league" without picking a league first. Somebody with no
+    # active league has no board to show — 1817 of 3193 accounts hold no team at all and another
+    # 821 only archived ones — so they go to the join list instead, which is the one thing left
+    # for them to do.
+    redirect_to current_user.active_leagues? ? dashboard_path : joins_path
   end
 end

@@ -33,11 +33,15 @@ class Tour < ApplicationRecord
   end
 
   def national?
-    @national ||= tournament_round.national_matches.exists?
+    return @national if defined?(@national)
+
+    @national = tournament_round.national_matches.exists?
   end
 
   def eurocup?
-    @eurocup ||= tournament_round.tournament.eurocup?
+    return @eurocup if defined?(@eurocup)
+
+    @eurocup = tournament_round.tournament.eurocup?
   end
 
   def national_teams_count

@@ -17,6 +17,7 @@ module Substitutes
       improve
       squeeze
       cross_tier_squeeze
+      prefer_earlier_bench
       report
     end
 
@@ -164,6 +165,50 @@ module Substitutes
     # that have another free zero-malus escape. Does not change totals or Z-count.
     def cross_tier_squeeze
       nil while cross_tier_pass
+    end
+
+    def prefer_earlier_bench
+      nil while prefer_earlier_pass
+    end
+
+    def prefer_earlier_pass
+      @eligible_rows.each_index do |i|
+        j = earlier_swap_partner(i)
+        next unless j
+
+        swap_columns(i, j)
+        return i
+      end
+
+      nil
+    end
+
+    def earlier_swap_partner(idx)
+      col_i = @match_row[idx]
+      return if col_i == -1
+
+      @eligible_rows.each_index.find do |j|
+        j != idx && (col_j = @match_row[j]) != -1 && col_j < col_i && free_swap?(idx, j, col_i, col_j)
+      end
+    end
+
+    def free_swap?(idx, jdx, col_i, col_j)
+      row_i = @eligible_rows[idx]
+      row_j = @eligible_rows[jdx]
+      return false if @grid[row_i][col_j] == 'X' || @grid[row_j][col_i] == 'X'
+      return false unless @grid[row_i][col_j] == @grid[row_i][col_i]
+      return false unless @grid[row_j][col_i] == @grid[row_j][col_j]
+
+      @grid[row_i][col_i].to_f < @grid[row_j][col_j].to_f
+    end
+
+    def swap_columns(idx, jdx)
+      col_i = @match_row[idx]
+      col_j = @match_row[jdx]
+      @match_row[idx] = col_j
+      @match_col[col_j] = idx
+      @match_row[jdx] = col_i
+      @match_col[col_i] = jdx
     end
 
     def cross_tier_pass

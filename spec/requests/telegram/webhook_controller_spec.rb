@@ -225,6 +225,45 @@ RSpec.describe Telegram::WebhookController, telegram_bot: :rails do
     end
   end
 
+  describe '#dashboard!' do
+    context 'when the chat is not linked to an account' do
+      it 'asks the manager to connect first' do
+        expect(-> { dispatch_command :dashboard }).to respond_with_message(/Connect your account first/)
+      end
+    end
+
+    context 'when the manager plays in no active league' do
+      before { create(:user_profile, tg_chat_id: from_id) }
+
+      it 'says so' do
+        expect(-> { dispatch_command :dashboard }).to respond_with_message(/no active leagues/)
+      end
+    end
+
+    context 'with an active league' do
+      let(:user) { create(:user) }
+      let(:league) { create(:active_league) }
+
+      before do
+        create(:user_profile, user: user, tg_chat_id: from_id)
+        create(:team, user: user, league: league)
+      end
+
+      it 'replies with the dashboard' do
+        expect(-> { dispatch_command :dashboard }).to respond_with_message(/#dashboard/)
+      end
+
+      # The reply carries the board itself rather than going through Sender, which turns away
+      # anyone who has notifications switched off.
+      it 'sends nothing through the broadcaster' do
+        allow(TelegramBot::Sender).to receive(:call)
+        dispatch_command :dashboard
+
+        expect(TelegramBot::Sender).not_to have_received(:call)
+      end
+    end
+  end
+
   # `rake telegram:set_commands` publishes this list, so an entry with no handler would put a
   # command in the menu that answers with "can not perform".
   describe 'COMMAND_MENU' do

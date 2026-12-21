@@ -27,6 +27,14 @@
   }
 }
 
+// An <a> is not a <button>: it carries an underline and sits on the text baseline, so the two have
+// to be put back in line to look like one control.
+.asLink {
+  display: inline-block;
+  text-decoration: none;
+  text-align: center;
+}
+
 .secondary {
   --background-color: transparent;
   --border-color: #d8d6ff;
