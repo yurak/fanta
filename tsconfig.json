@@ -7,6 +7,7 @@
     "esModuleInterop": true,
     "allowJs": true,
     "target": "ES6",
+    "module": "ESNext",
     "noImplicitReturns": true,
     "noUncheckedIndexedAccess": true,
     "noUnusedLocals": true,

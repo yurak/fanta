@@ -1891,6 +1891,14 @@
       "wins": "Wins",
       "wins_short": "W"
     },
+    "team_order": {
+      "join": "Apply to a league",
+      "no_league": "No league yet",
+      "no_teams": "You have no teams yet",
+      "nothing_to_sort": "Nothing to arrange yet — you have one team",
+      "subtitle": "Drag to set the order your teams appear in",
+      "title": "Team order"
+    },
     "teams": {
       "age": "AGE",
       "appearances": "APPS",
@@ -2221,6 +2229,7 @@
         "pos_naming_ital": "Italian",
         "pos_naming_subtitle": "Choose positions that will be displayed",
         "positions_naming": "🎯 Positions naming",
+        "team_order_link": "Arrange",
         "teams": "⚽️ Teams",
         "telegram_connect": "Connect Telegram",
         "telegram_connected": "✅ Telegram connected",
@@ -4331,6 +4340,14 @@
       "wins": "В",
       "wins_short": "В"
     },
+    "team_order": {
+      "join": "Подати заявку в лігу",
+      "no_league": "Ще без ліги",
+      "no_teams": "У тебе ще немає команд",
+      "nothing_to_sort": "Поки нема чого впорядковувати — у тебе одна команда",
+      "subtitle": "Перетягни, щоб задати порядок своїх команд",
+      "title": "Порядок команд"
+    },
     "teams": {
       "age": "ВІК",
       "appearances": "ПОЯВИ",
@@ -4652,6 +4669,7 @@
         "pos_naming_ital": "Італійські",
         "pos_naming_subtitle": "Оберіть, які позиції будуть показуватись",
         "positions_naming": "🎯 Найменування позицій",
+        "team_order_link": "Налаштувати",
         "teams": "⚽️ Команди",
         "telegram_connect": "Підключити Telegram",
         "telegram_connected": "✅ Telegram підключено",

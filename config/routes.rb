@@ -137,6 +137,8 @@ Rails.application.routes.draw do
 
   get 'dashboard', to: 'dashboard#index'
 
+  get 'team_order', to: 'team_order#index'
+
   resources :player_bids, only: [:update]
 
   resources :match_players, only: [] do
@@ -209,6 +211,8 @@ Rails.application.routes.draw do
     end
     get 'leaderboard', to: 'leaderboard#index'
     get 'dashboard', to: 'dashboard#show'
+    get 'team_order', to: 'team_order#show'
+    put 'team_order', to: 'team_order#update'
     namespace :sofascore do
       resources :matches, only: [:index, :create]
     end

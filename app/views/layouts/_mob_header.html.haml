@@ -89,7 +89,7 @@
           = link_to rails_admin_path do
             .nav-link-icon= '⛔️'
             .nav-link-title= t('header.admin')
-    - active_teams = user_signed_in? && current_user.teams.select { |t| t.league && !t.league.archived? }
+    - active_teams = user_signed_in? && current_user.ordered_teams.select { |t| t.league && !t.league.archived? }
     - if active_teams.present?
       .my-leagues
         .my-leagues-title= t('header.my_leagues')

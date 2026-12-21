@@ -205,6 +205,13 @@ en:
     total_budget: "Total budget"
     transfers: "💰️ Auction transfers"
     unselected: "Unselected"
+  team_order:
+    title: "Team order"
+    subtitle: "Drag to set the order your teams appear in"
+    no_teams: "You have no teams yet"
+    join: "Apply to a league"
+    nothing_to_sort: "Nothing to arrange yet — you have one team"
+    no_league: "No league yet"
   dashboard:
     title: "My dashboard"
     subtitle: "Every active league of yours in one place"
@@ -1541,6 +1548,7 @@ en:
       notif_title: "💌 Notifications"
       notif_subtitle: "Use the feature to receive notifications about events in game and reminders about tours and auctions"
       password: "Password"
+      team_order_link: "Arrange"
       positions_naming: "🎯 Positions naming"
       pos_naming_classic: "Classic"
       pos_naming_ital: "Italian"
