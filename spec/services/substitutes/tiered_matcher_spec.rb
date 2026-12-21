@@ -1114,4 +1114,48 @@ RSpec.describe Substitutes::TieredMatcher do
       expect(total).to eq(0.0)
     end
   end
+
+  # From match 95771 (Modena D1, round 16). Four starters did not play; the bench, in the order the
+  # manager arranged it, was #1 Por, #5 Ds/E, #6 Dc, #7 Dc (the rest could not reach any empty slot).
+  # Both Dc players fit the empty Dc slot for nothing and the empty M/C slot for 3.0, so the total
+  # is 4.5 whichever way round they go — and the bench order is then the only thing left to decide
+  # it. The manager had put #6 above #7 and expected him at centre back.
+  #
+  # `squeeze` could not do it: it reorders inside one malus tier only, and the column it wanted was
+  # held by the M/C row, which sits in another. The round went out with #7 at centre back, costing
+  # the team 2.5 points and a goal.
+  context 'when an earlier bench slot is held by a row from another tier' do
+    let(:grid) do
+      [
+        [0, 'X', 'X', 'X', 'X', 'X'], # Por
+        ['X', 'X', 'X', 1.5, 0, 0], # Dc
+        ['X', 'X', 'X', 1.5, 3.0, 3.0], # M/C
+        ['X', 'X', 'X', 1.5, 'X', 'X'] # C
+      ]
+    end
+
+    it 'gives the earlier bench player to the slot that costs nothing' do
+      assignments, = result
+
+      expect(assignments).to contain_exactly([0, 0, 0.0], [1, 4, 0.0], [2, 5, 3.0], [3, 3, 1.5])
+    end
+
+    it 'does not pay more for the order' do
+      _, total = result
+
+      expect(total).to eq(4.5)
+    end
+  end
+
+  # The swap is only allowed when it is free. Here moving row 1 to column 0 would cost row 0 more
+  # than it saves, so the order must give way to the malus.
+  context 'when taking the earlier bench slot would raise somebody else malus' do
+    let(:grid) { [[0, 3.0], [1.5, 1.5]] }
+
+    it 'keeps the cheaper assignment rather than the earlier column' do
+      assignments, = result
+
+      expect(assignments).to contain_exactly([0, 0, 0.0], [1, 1, 1.5])
+    end
+  end
 end
