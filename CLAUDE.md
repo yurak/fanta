@@ -22,6 +22,10 @@ append it to this list so future sessions don't rediscover it. Keep entries shor
 - Commit messages are a SUBJECT LINE ONLY — no body, no bullet list, no trailer. Imperative,
   short, sentence case, as the existing history reads. The reasoning belongs in the code as a
   comment, or in `docs/`, where it is read; nobody goes looking for it in `git log`.
+  - Comments are written in ENGLISH everywhere, never Ukrainian — in app code, specs, front-end,
+    scripts and config alike. In Ruby application code avoid comments altogether: name the method so
+    the code reads without them, and put reasoning that genuinely needs prose in `docs/` or in the
+    spec. Specs and front-end files may carry comments, still in English.
 - Working notes go in `docs_local/`, which is gitignored: lists being worked through, one-off
   findings, anything true only until it is dealt with. `docs/` is for what the project keeps.
   A fresh clone has no `docs_local/`, so nothing may depend on a file being there.

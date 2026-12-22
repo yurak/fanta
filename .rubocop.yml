@@ -17,6 +17,8 @@ AllCops:
     - vendor/bundle/**/*
     - node_modules/**/*
     - tmp/**/*
+    # Working notes and one-off scripts; the folder is gitignored and never reaches the repo.
+    - docs_local/**/*
     - public/**/*
 Layout/LineLength:
   Max: 140

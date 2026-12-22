@@ -6,6 +6,7 @@ module Players
       MIN_POS_NUMBER = 5
       SECOND_COEFFICIENT = 0.3
       LOW_COEFFICIENT = 0.1
+      MIN_FW_MATCHES = 3
       FORWARD = 'FW'.freeze
       STRIKER = 'ST'.freeze
       WING_BACK = 'WB'.freeze
@@ -14,6 +15,7 @@ module Players
       FULLBACK_POS = %w[RB LB].freeze
       LOWER_POS_PAIRS = [%w[CM DM]].freeze
       VIOLET_LINE_POS = %w[W AM].freeze
+      FORBIDDEN_PAIRS = { 'CM' => %w[CB RB LB], 'DM' => %w[W AM] }.freeze
 
       attr_reader :player, :current_year
 
@@ -38,6 +40,7 @@ module Players
         add_wb_to_fullback
         add_def_to_wingback
         process_am_w
+        enforce_structure
 
         @result_arr
       end
@@ -63,15 +66,21 @@ module Players
 
       def process_strikers
         return unless first_pos == STRIKER
+        return unless both_seasons_counted?
 
-        previous_pos = previous_stat.max_by { |_key, value| value }&.first
-        return unless previous_pos
+        @result_arr = [FORWARD] unless striker_in_both_seasons?
+      end
 
-        @result_arr = [FORWARD] unless previous_pos == STRIKER
+      def both_seasons_counted?
+        current_stat.values.sum >= MIN_SEASON_NUMBER && previous_stat.values.sum >= MIN_SEASON_NUMBER
+      end
+
+      def striker_in_both_seasons?
+        [current_stat, previous_stat].all? { |stat| stat.max_by { |_key, value| value }&.first == STRIKER }
       end
 
       def add_second_pos
-        @result_arr << mantra_arr.second&.first if mantra_arr.second&.second.to_i > (SECOND_COEFFICIENT * sum)
+        @result_arr << mantra_arr.second&.first if mantra_arr.second&.second.to_i >= (SECOND_COEFFICIENT * sum)
       end
 
       def remove_lower_pos
@@ -99,9 +108,26 @@ module Players
         matches = @analyzed_data[STRIKER].to_i + @analyzed_data[FORWARD].to_i
         if matches > (SECOND_COEFFICIENT * sum)
           @result_arr = [FORWARD]
-        elsif matches > (LOW_COEFFICIENT * sum)
+        elsif matches > (LOW_COEFFICIENT * sum) && matches >= MIN_FW_MATCHES
           @result_arr[1] = FORWARD
         end
+      end
+
+      def enforce_structure
+        return if @result_arr.size < 2
+        return unless @result_arr[1] == STRIKER || line_gap > 1 || forbidden_pair?
+
+        @result_arr = [@result_arr.first]
+        add_wb_to_fullback
+      end
+
+      def forbidden_pair?
+        first, second = @result_arr
+        FORBIDDEN_PAIRS.fetch(first, []).include?(second) || FORBIDDEN_PAIRS.fetch(second, []).include?(first)
+      end
+
+      def line_gap
+        (line(@result_arr[1]).to_i - line(@result_arr[0]).to_i).abs
       end
 
       def sum
@@ -109,7 +135,7 @@ module Players
       end
 
       def mantra_arr
-        @mantra_arr ||= @analyzed_data.sort_by { |_key, value| -value }
+        @mantra_arr ||= @analyzed_data.sort_by { |key, value| [-value, -line(key).to_i] }
       end
 
       def first_pos
