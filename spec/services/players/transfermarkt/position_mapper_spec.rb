@@ -340,4 +340,162 @@ RSpec.describe Players::Transfermarkt::PositionMapper do
       end
     end
   end
+
+  # Two Chapecoense players came back from TM with WB and ST level on appearances, and sort_by
+  # alone decided which led. When WB won that toss the early return for an attacking first
+  # position never fired, and the mapper answered ["WB", "ST"] — a pair that cannot exist, since
+  # ST never shares a player with another position.
+  describe 'equal match counts resolve to the higher position' do
+    subject(:result) { described_class.call(player, year) }
+
+    let(:year) { 2026 }
+    let(:player) { create(:player, tm_id: '99001') }
+
+    def stub_seasons(current, previous = {})
+      allow(Players::Transfermarkt::PositionParser).to receive(:call).with(player, year).and_return(current)
+      allow(Players::Transfermarkt::PositionParser).to receive(:call).with(player, year - 1).and_return(previous)
+    end
+
+    context 'with WB and ST level' do
+      before { stub_seasons({ 'WB' => 13, 'ST' => 13, 'W' => 9 }, { 'WB' => 5 }) }
+
+      it 'leads with the attacking position and leaves it alone' do
+        expect(result).to eq(['ST'])
+      end
+    end
+
+    context 'with WB and ST level and two full seasons behind' do
+      before { stub_seasons({ 'WB' => 13, 'ST' => 13, 'W' => 9 }, { 'WB' => 20 }) }
+
+      it 'steps the striker down to forward' do
+        expect(result).to eq(['FW'])
+      end
+    end
+
+    context 'with CB and AM level' do
+      before { stub_seasons({ 'CB' => 10, 'AM' => 10 }) }
+
+      it 'leads with the higher of the two' do
+        expect(result.first).to eq('AM')
+      end
+    end
+  end
+
+  # A pair has to sit on the same line or on neighbouring ones. The heuristics above check that
+  # only in `remove_lower_pos`, which bails out early on a tie and whose own test catches a gap of
+  # exactly two, letting a wider one through. `enforce_structure` is what makes the rule hold.
+  describe 'positions two or more lines apart' do
+    subject(:result) { described_class.call(player, year) }
+
+    let(:year) { 2026 }
+    let(:player) { create(:player, tm_id: '99002') }
+
+    def stub_seasons(current, previous = {})
+      allow(Players::Transfermarkt::PositionParser).to receive(:call).with(player, year).and_return(current)
+      allow(Players::Transfermarkt::PositionParser).to receive(:call).with(player, year - 1).and_return(previous)
+    end
+
+    context 'with LB and W, which are two lines apart' do
+      before { stub_seasons({ 'LB' => 20, 'W' => 9 }) }
+
+      it 'drops the winger' do
+        expect(result).not_to include('W')
+      end
+
+      it 'still gives the full-back its wing-back, one line away' do
+        expect(result).to contain_exactly('LB', 'WB')
+      end
+    end
+
+    context 'with CB and FW, which are three lines apart' do
+      before { stub_seasons({ 'CB' => 20, 'FW' => 9 }) }
+
+      it 'keeps the primary position alone' do
+        expect(result).to eq(['CB'])
+      end
+    end
+
+    context 'with CM and W, which are neighbours' do
+      before { stub_seasons({ 'CM' => 20, 'W' => 9 }) }
+
+      it 'keeps both' do
+        expect(result).to contain_exactly('CM', 'W')
+      end
+    end
+  end
+
+  # Rule 10 of the published algorithm: a player whose only position is LB or RB is given WB
+  # automatically. `add_wb_to_fullback` runs before the structural trim, so a pair like LB+AM lost
+  # its second position afterwards and was left as a bare full-back, which the rules do not allow.
+  describe 'a full-back left alone by the structural trim' do
+    subject(:result) { described_class.call(player, year) }
+
+    let(:year) { 2026 }
+    let(:player) { create(:player, tm_id: '99003') }
+
+    before do
+      allow(Players::Transfermarkt::PositionParser).to receive(:call).with(player, year)
+                                                                     .and_return('LB' => 20, 'AM' => 9)
+      allow(Players::Transfermarkt::PositionParser).to receive(:call).with(player, year - 1).and_return({})
+    end
+
+    it 'gets its wing-back back' do
+      expect(result).to contain_exactly('LB', 'WB')
+    end
+  end
+
+  # Blue holds two tiers of its own: WB and DM sit against the defence, CM in front of them. So a
+  # pair may be one line apart and still impossible — CM beside a centre-back, or DM beside a
+  # winger. W and WB stay allowed, which is why this is a list of pairs rather than a finer scale.
+  describe 'pairs that cross the blue line internally' do
+    subject(:result) { described_class.call(player, year) }
+
+    let(:year) { 2026 }
+    let(:player) { create(:player, tm_id: '99004') }
+
+    def stub_seasons(current, previous = {})
+      allow(Players::Transfermarkt::PositionParser).to receive(:call).with(player, year).and_return(current)
+      allow(Players::Transfermarkt::PositionParser).to receive(:call).with(player, year - 1).and_return(previous)
+    end
+
+    context 'with CB and CM' do
+      before { stub_seasons({ 'CB' => 20, 'CM' => 9 }) }
+
+      it 'keeps the defender alone' do
+        expect(result).to eq(['CB'])
+      end
+    end
+
+    context 'with CM and LB, the other way round' do
+      before { stub_seasons({ 'CM' => 20, 'LB' => 9 }) }
+
+      it 'keeps the midfielder alone' do
+        expect(result).to eq(['CM'])
+      end
+    end
+
+    context 'with DM and W' do
+      before { stub_seasons({ 'DM' => 20, 'W' => 9 }) }
+
+      it 'keeps the holding midfielder alone' do
+        expect(result).to eq(['DM'])
+      end
+    end
+
+    context 'with WB leading and W behind it, which stays allowed' do
+      before { stub_seasons({ 'WB' => 20, 'W' => 9 }) }
+
+      it 'keeps both' do
+        expect(result).to contain_exactly('WB', 'W')
+      end
+    end
+
+    context 'with CB leading and DM behind it, which stays allowed' do
+      before { stub_seasons({ 'CB' => 20, 'DM' => 9 }) }
+
+      it 'keeps both' do
+        expect(result).to contain_exactly('CB', 'DM')
+      end
+    end
+  end
 end
