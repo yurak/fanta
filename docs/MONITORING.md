@@ -550,12 +550,25 @@ every one**.
 
 The scope fix and the query fixes landed on different releases, and they did not land equally.
 
-`Tournament.with_clubs`, deployed 2026-12-20 09:30, read off Loki as hourly medians:
+`Tournament.with_clubs`, deployed 2026-12-20 09:30. First read as hourly medians on the day; these
+are the **full UTC days** either side of it, re-measured 2026-12-22, which is the number to trust —
+an hourly median on this traffic swings by a factor of ten on its own.
 
-| endpoint | 00:00–09:00 | 11:00–12:00 |
-|---|---:|---:|
-| `WelcomeController#index` | 461–622 ms | **26 ms** |
-| `Api::TournamentsController#index` | 528–861 ms | **15–20 ms** |
+| endpoint | | Dec 16 | Dec 17 | Dec 18 | Dec 19 | **Dec 21** | **Dec 22** |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `WelcomeController#index` | p50 | 439 | 437 | 443 | 475 | **26** | **26** |
+| | p95 | 725 | 1073 | 714 | 791 | **67** | **59** |
+| `Api::TournamentsController#index` | p50 | 523 | 546 | 563 | 613 | **17** | **17** |
+| | p95 | 1004 | 810 | 986 | 1028 | **151** | **152** |
+
+**p50 fell 18x on the welcome page and 33x on the tournaments endpoint, and held across two full
+days.** Dec 20 is left out: the deploy landed at 09:30, so its p50 is already 26 ms while its p95
+still carries the morning. Request volume is unchanged either side (≈800–1100/day and ≈140–560/day),
+so this is not a traffic artefact.
+
+One tail is left on `Api::TournamentsController#index`: **p95 151 ms against a p50 of 17**, nine
+times the median, where before the fix the two sat within a factor of two. Whatever is slow is now
+the only thing slow, which makes it worth a look it did not deserve before.
 
 The query fixes, deployed 11:45, removed the queries they were meant to remove and **almost no
 time with them**:
@@ -568,8 +581,44 @@ time with them**:
 The arithmetic was there to be read before any of this was written and was not: the profile that
 found the 93 `national_matches` calls also priced them at **1.7 ms for all 93 together**. Removing
 them saves two milliseconds in five hundred. Loki agrees — `MatchesController#show` sits where it
-sat, 476–536 ms. The team page's 78 counts were worth more, 43.5 ms of 506, but its hourly median
-swings between 0.7 ms and 840 ms on traffic that sparse, so nothing is visible there either.
+sat. Full days confirm it: `MatchesController#show` p50 255–271 ms and p95 541–601 ms on Dec 21-22
+against p50 210–526 and p95 354–823 across Dec 16-19 — inside the day-to-day noise, no step.
+
+The team page's 78 counts were worth more, 43.5 ms of 506, and are equally invisible. Its p95 reads
+worse after the deploy — 1361/1684/1782/1594 ms across Dec 16-19 against 1759 and 2197 on Dec 21-22
+— and that is **not a regression**. Broken down by day:
+
+| day | n | dur p50 | dur p95 | db p50 | db p95 | view p50 | view p95 | alloc p95 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Dec 16 | 457 | 565 | 1361 | 178 | 356 | 308 | 999 | 327k |
+| Dec 17 | 574 | 447 | 1684 | 122 | 445 | 271 | 1171 | 325k |
+| Dec 18 | 711 | 663 | 1782 | 195 | 439 | 398 | 1291 | 326k |
+| Dec 19 | 400 | 683 | 1594 | 225 | 406 | 380 | 1151 | 317k |
+| Dec 21 | 524 | 630 | 1759 | 182 | 421 | 355 | 1262 | 318k |
+| Dec 22 | 768 | 672 | 2198 | 185 | 490 | 392 | 1624 | 329k |
+
+**Allocations per request never move** — 317-329k the whole way, across the deploy — so the request
+is doing exactly the work it did before. `db` is flat too. What moves is the view tail, and it moves
+with how many team pages are being rendered at once. By 2-hour bucket on Dec 22:
+
+| bucket | site-wide requests | team requests | team p95 | view p95 |
+|---|---:|---:|---:|---:|
+| 02-04 | 14,939 | 4 | 1 | 0 |
+| 04-06 | 15,470 | 13 | 885 | 506 |
+| 08-10 | 16,626 | 38 | 848 | 511 |
+| 16-18 | 9,737 | 16 | 870 | 522 |
+| 10-12 | 19,261 | 245 | 1714 | 1191 |
+| 12-14 | 21,497 | 237 | 2676 | 1921 |
+| 06-08 | 20,744 | 162 | **3184** | **2515** |
+
+It is not site-wide load: the quietest bucket of the day (9,737 requests) and the busiest (21,497)
+both sit at the bottom when few team pages are asked for. It is the page's **own** concurrency —
+four to thirty-eight requests render in 850-970 ms at p95, one hundred and sixty or more take two to
+three seconds. Dec 22 simply drew the most team traffic of any day in the window (768), which is the
+whole of its 2198. Read the daily p95 here as a traffic reading, not a performance one.
+
+**View is 65-80% of it in every single bucket**, from 453/784 in the quiet hours to 2515/3184 in the
+worst. That is the number that decides what fixes this page, and SQL is not it.
 
 **Query count and time are different metrics, and only one of them is the goal.** Ninety-three cheap
 indexed `EXISTS` cost less than a single bad join. The fixes are still right — less load on the
@@ -674,6 +723,65 @@ served HTTP 200 around it, so nothing server-side saw anything wrong.
     token has to be.
 11. Leave `replaysSessionSampleRate` at 0. Session Replay is 50/month on the free tier — turn it on
     deliberately while chasing something, not as a standing setting.
+
+## 9. `pg_stat_statements` — what the request logs cannot see
+
+Enabled on production 2026-12-23 with `CREATE EXTENSION pg_stat_statements`. The library was
+already in RDS's `shared_preload_libraries` and had been collecting since **2026-05-28**; only the
+view was missing, so switching it on handed over 209 days of history at once.
+
+**It answers a question lograge cannot.** lograge records `db` as *time*, and the time looks healthy
+— `TeamsController#show` sits at 180 ms p50. It does not record *bytes*, and the bytes are the
+problem: production ships **24.6 billion rows over 209 days, ~118 million a day**, and the AWS bill
+noticed before any dashboard did (see `docs_local/AWS_COSTS.md` — cross-AZ transfer at
+126-157 GB/day).
+
+Two statements are 44% of every row that leaves the database:
+
+| | rows | share | calls | rows/call |
+|---|---:|---:|---:|---:|
+| `SELECT results.* WHERE league_id IN (…)` | 6.36 bn | **25.8%** | 20.7 M | 307 |
+| `SELECT teams.* WHERE league_id IN (…)` | 4.59 bn | **18.6%** | 20.6 M | 223 |
+
+Their call counts match almost exactly because **one preload issues both**:
+`ApplicationController#preload_nav_teams`, which runs on every HTML request of every signed-in user
+and pulls `:results` and `:teams` for each of that user's leagues.
+
+```ruby
+associations: { teams: { league: [:tournament, :division, :season, :results, :teams,
+                                  { tours: :tournament_round }] } }
+```
+
+**What those rows are for is a boolean.** `LeaguesHelper#league_link` asks `league.results.any?` to
+choose a link target, and `user_team_by_league` wants one team. The `results` table is 7,821 rows
+and 10 MB in total; this re-reads it roughly 800,000 times. One grouped
+`Result.where(league_id: ids).distinct.pluck(:league_id)` answers the same question in ~20 integers.
+
+Note what this means for fragment caching: it skips *rendering*, not a preload that already ran in
+the controller. Caching `standings/_table` leaves every one of those bytes on the wire.
+
+**`results` is the expensive one, and width is why.** At **1313 bytes per row across 18 columns** it
+is six times `teams` (239 B) and fourteen times `tours` (95 B). 6.36 bn rows over 209 days at that
+width is **≈40 GB/day — about a third of the entire cross-AZ transfer, from a single `SELECT *`
+answering `.any?`.**
+
+Also worth a look: `SELECT clubs.* WHERE clubs.reserve_club_ids != $1` returns **350 of the 448
+clubs, 2.7 M times** (~13 k/day). That is the 136 sequential scans per minute visible in
+`pg_stat_user_tables`, and no index helps a query that returns most of the table.
+
+**Read cumulative figures with care.** They span 209 days and are dominated by behaviour already
+fixed — `Tour#national?`, the nav preload and the dashboard serializer all shipped inside that
+window. A two-minute delta of `pg_stat_user_tables` on 2026-12-23 put `tournament_rounds` at
+**16× below** its 209-day average. A snapshot of the top 60 statements is kept at
+`docs_local/pss_snapshot_20261223.json`; diff against it rather than quoting the totals.
+
+**No migration, deliberately.** The extension is an operations tool that no application code
+references, and a migration would run it on every developer machine and in CI. It propagates on its
+own through `bin/db_pull`, whose dump carries `CREATE EXTENSION`; verified on a scratch database
+that it creates cleanly on local PostgreSQL 18 even with an empty `shared_preload_libraries`, where
+it simply sits inert. A database built from `db:schema:load` will not have it, which is correct.
+Re-run the `CREATE EXTENSION` by hand if production's database is ever rebuilt from schema rather
+than restored from a snapshot.
 
 ## Sources
 

@@ -295,9 +295,34 @@ got there — keep the old directory until a deploy has gone through, since a ba
 failed `yarn install` or a broken precompile, both mid-deploy. Three things worth doing at the same
 time, because nothing currently records the intended version: add `engines.node` to `package.json`,
 add a `.nvmrc`, and purge the apt `nodejs 12.22.9` so a PATH change can never expose it. Verify with
-a real deploy, not just `node -v`: the risk is in webpack and the loaders, not the runtime.
-~0.5 day. **Not yet verified:** nobody has run `yarn install` against Node 24 on this dependency
-set — CI will be the first to try, and it has not run since being pinned.
+a real deploy, not just `node -v`: the risk is in webpack and the loaders, not the runtime. ~0.5 day.
+
+**`engines.node` must land in the SAME change that moves the server, never before it.** Verified
+2026-12-23: yarn classic only *warns* about a dependency's `engines`, but on the **root** package it
+is a hard error — `error app@0.1.16: The engine "node" is incompatible with this module. Expected
+version "^24". Got "20.10.0"` — and that is with no `engine-strict` set and no `.yarnrc` in the repo
+at all. The Capfile requires `capistrano/yarn`, so every deploy runs `yarn install` on the server;
+committing `engines` while the server is still on Node 20 fails every deploy from that moment.
+`.nvmrc` is safe on its own — nothing in the deploy path reads it — and was added 2026-12-23
+carrying `24`, matching the CI pin.
+
+**Node 24 itself is verified, 2026-12-23**, on v24.24.0 from a tarball unpacked outside the system
+so nothing on the machine changed:
+
+- `yarn install --frozen-lockfile` — clean in 8.4 s, lockfile unchanged. Warnings are all
+  pre-existing (two `resolutions` mismatches, chart.js declaring an invalid `pnpm` engine,
+  react-on-rails wanting a `js-yaml` peer).
+- **Production webpack build** — `webpack 5.106.2 compiled with 3 warnings in 23.5 s`, 83 files,
+  79 manifest entries. All three warnings are the long-standing bundle-size ones.
+
+Two static checks agreed beforehand: **`yarn.lock` has no `node-gyp` dependency at all** — no
+node-sass, sharp, bcrypt or canvas, so there is no native ABI to rebuild — and of the 525 installed
+packages declaring `engines.node`, **none excludes 24**.
+
+The build ran through a copy of `config/shakapacker.yml` with `public_output_path: entry-n24probe`
+and `SHAKAPACKER_CONFIG` pointing at it, because the dev server was up and a static build into
+`public/entry` is the failure in CLAUDE.md that takes every React page down. The probe output was
+deleted afterwards.
 
 **Phase 7 — Disk, before Ubuntu.** 3.1 G free is not enough for an OS move and is uncomfortably
 close for Phase 5. The cheapest fix by far is to grow the EBS volume to **40–60 G** — an online
@@ -345,6 +370,164 @@ it matches this server. ~1 day plus a cutover window.
 
 26.04 is skipped on purpose: Ubuntu does not offer a direct 22.04 → 26.04 path, and 24.04 is
 supported to 2029-04, which is past the point where this plan will have been run again.
+
+### The deadline, and the net under it
+
+**22.04 standard security maintenance ends 2027-05-31** — five months from 2026-12-22. ESM through
+Ubuntu Pro then runs to May 2032, so missing the date does not leave the box unpatched; it changes
+how patches arrive, not whether.
+
+Register Pro on the **current** box before starting, not after something slips. Two caveats worth
+settling first rather than discovering in May: Canonical's free personal tier is written for *five
+physical machines* and an EC2 instance is a VM, and AWS also sells Ubuntu Pro AMIs billed per hour,
+which is a different thing with a different price. Establish which of the two applies here while
+there is no pressure.
+
+### When to cut over — measured 2026-12-23
+
+Only the **cutover** needs a quiet window. Building and smoke-testing the new box needs none at all,
+and the cutover itself is about half an hour: stop cron on the old box, move the IP, verify.
+
+Deadlines live on `tournament_rounds`, **not** on `tours` — `tours.deadline` is nil for all 7,770
+rows of the active leagues, so a query against it silently returns nothing and looks like a quiet
+calendar. Read `TournamentRound#deadline` and the unfinished `tournament_matches`.
+
+Windows with no deadline and no unplayed match, next three weeks:
+
+| window | length |
+|---|---|
+| Dec 23 19:21 → **Dec 26 11:00** | 64 h |
+| Dec 27 19:00 → Dec 29 16:30 | 46 h |
+| Dec 30 20:00 → Jan 1 11:00 | 39 h |
+| **Jan 6 20:00 → Jan 8 17:30** | 46 h |
+| **Jan 10 17:30 → Jan 12 16:00** | 46 h |
+| Jan 12 19:30 → Jan 15 15:30 | 68 h |
+
+**"Only 30% of the leagues are playing" is true and misleading.** The 223 active leagues split
+england 57, ukraine 53, italy 25, spain 21, germany 18, france 10, then britain, turkey, england_3,
+portugal, netherlands, belgium in single digits. What is quiet is italy, spain, germany, france,
+turkey and ukraine — all on winter break, ukraine with 264 postponed tours. What is playing is
+**england plus britain, england_3, belgium and portugal — 78 leagues, 35%, and the largest single
+block of users** — and they are playing *more* often than usual: rounds on Dec 26, Dec 29 and Jan 1.
+The holiday fixture list is the opposite of a quiet period for them.
+
+**The blocker is not the calendar, it is Node.** Nobody has run `yarn install` under Node 24 against
+this dependency set — CI is pinned to 24 but has not run since being pinned. That is the one unknown
+that can consume a window, and it can be settled at any time, off the critical path, for free.
+
+So: **do not aim at the 64-hour window that starts now.** It is the longest one available, and it is
+Christmas Eve, with nothing prepared and the OS deadline five months out. Use the holiday to verify
+Node 24 and build the box at leisure; aim the cutover at **Jan 6-8 or Jan 10-12**, by which point the
+new instance has been serving smoke tests for a week. Jan 12-15 is longer still if more rehearsal is
+wanted.
+
+### Cutover runbook
+
+Build and verify at leisure; the window itself is short. Order matters in exactly one place.
+
+1. **Before anything** — lower the DNS TTL (or confirm the Elastic IP, which is the better path:
+   rollback becomes moving one IP back). Take an EBS snapshot of the current root volume; that is
+   the user's job in the console, since this account has no IAM instance role, no registered SSM
+   and no CLI credentials — the only out-of-band channel is the serial console.
+2. **Build the new box** alongside the old one, same `t3.xlarge`, 48 G gp3, and — this is not a
+   detail — in **`eu-west-1a`, NOT the `eu-west-1b` the current box sits in.** Both RDS instances
+   live in `eu-west-1a`, so today every row the application reads crosses an availability zone and
+   is billed: `EU-DataTransfer-Regional-Bytes` was **$38.34 in November** and is growing ($29.16 in
+   September, $35.95 in October). CloudWatch confirms the source — `mantra-production` transmits
+   **126-157 GB/day**, ~3.9 TB/month, which at $0.01/GB is exactly that line. Launching the
+   replacement in `1a` takes it to zero. **≈$460/year for picking a different letter in a dropdown**,
+   and it is free only while the box is being replaced anyway.
+   RVM + Ruby 3.4.13, Node 24, nginx + Passenger from the Phusion repo using the `signed-by`
+   keyring layout, then `apt-mark hold` the four Passenger packages. **Decide YJIT here, explicitly**
+   — build with or without `--enable-yjit`, because `load_defaults 8.1` turns it on by itself
+   outside development and a Ruby built with it will not be a no-op like today's.
+3. **Carry the state.** It is small: `shared/public` (129 M of uploads) is the only irreplaceable
+   thing, plus `config/master.key` and `config/application.yml`, `HC_PING_KEY` from `~/.profile`,
+   `/etc/default/alloy` (the Grafana token), `/etc/apt/preferences.d/cloud-init-hold`, and the
+   certbot certificates or a fresh issue. The database is RDS and is not touched.
+   `node_modules` (1.1 G), `shared/bundle` (295 M), releases and logs are all rebuilt by a deploy.
+4. **Set `passenger_ruby` in BOTH files** — `/etc/nginx/conf.d/mod-http-passenger.conf` and
+   `/etc/nginx/sites-enabled/fanta.conf`. Getting this wrong on 2026-11-24 cost 197 HTTP 500s over
+   six minutes, and nothing in the deploy fails when it happens.
+5. **Deploy and smoke-test by IP**, before any DNS or IP move: the four endpoints from MONITORING.md,
+   a React page, a lineup, an auction. Confirm uploads render, Rollbar reports, Alloy ships to Loki,
+   and `grep passenger /proc/$(cat /run/nginx.pid)/maps` has no `(deleted)` marker.
+6. **Stop cron on the old box FIRST.** This is the one ordering that can corrupt data rather than
+   cause downtime. Both boxes point at the same RDS, and `auction_rounds:process` is **not
+   idempotent** — `AuctionRounds::Creator` run twice builds a duplicate next round. The same is true
+   of anything that creates rather than updates. Exactly one machine may hold the crontab at any
+   moment: `crontab -r` on the old box, then move the IP, then `whenever --update-crontab` on the new
+   one (a deploy does this). Healthchecks will flag the gap; that is correct and expected.
+7. **After** — keep the old instance **stopped, not terminated**, for a week. A stopped instance
+   costs only its EBS (~$1.5/month for 16 G), which is the cheapest insurance available. Then
+   terminate, and drop the snapshot a month later. Re-point CI: `runs-on: ubuntu-24.04` in
+   `.github/workflows/ci.yml`, pinned to 22.04 today precisely to match this server.
+
+**Phase 7 folds into this.** Growing the current 16 G volume to 40–60 G was the plan when the
+replacement was far off; with five months left it is work and money spent on a box that is about to
+be thrown away. The replacement starts at 48 G instead. Do Phase 7 separately **only** if the disk
+becomes a problem before the migration — 3.9 G free as of 2026-12-22, and a deploy needs roughly a
+gigabyte of it.
+
+### Cost
+
+**It does not rise in any way worth noticing.** `t3.xlarge` in `eu-west-1` is ~$0.1824/hour,
+≈ $133/month, and the replacement is the same shape, so the compute line does not move.
+
+| | delta |
+|---|---|
+| same `t3.xlarge` | $0 |
+| root volume 16 G → 48 G (gp3) | **≈ +$3/month** |
+| both boxes up during build and test (~3 days) | ≈ $13, one-off |
+| old box stopped for a week afterwards | ≈ $0.4, one-off |
+
+**The lever that actually matters is unrelated to this work.** A 1-year no-upfront Compute Savings
+Plan takes that $0.1824 to roughly $0.1149 — **$133 → $84/month, about $590 a year** — with no
+technical risk and no coupling to the instance's OS or type.
+
+**Checked 2026-12-23: the account holds no Savings Plans at all** (Billing → Savings Plans →
+Inventory, "No Savings Plans"), and no reserved capacity, so every compute hour is billed
+on-demand. That saving is sitting there unclaimed and is worth more than every optimisation in the
+backlog put together. Buy it **before** the migration, not after — a Compute Savings Plan commits to
+dollars per hour, not to an instance, so replacing the box does not disturb it.
+
+Size the commitment to **production alone**. Staging is a separate instance and was stopped when
+this was checked, so committing for it would buy hours nobody uses: unused commitment is simply
+lost. One `t3.xlarge` running 24/7 is roughly $0.11/hour at plan rates. A 3-year term goes to about
+$0.1056 — another ~$8/month — which is real but small against locking a hobby-scale project in for
+three years. Savings Plans do **not** cover RDS; that needs its own Reserved Instance.
+
+**RDS is the smaller line.** The whole bill, read from Cost Explorer on 2026-12-23, is
+**$286.02 for November** and has been steady since June: EC2-Instances $145.34, Tax $47.67, RDS
+$43.44, **EC2-Other $42.01**, then VPC $4.60, S3 $2.16 and small change. RDS is two instances — a
+`db.t4g.small` for production (~$25.5) and a `db.t4g.micro` for staging (~$12) — plus ~$5.5 of
+storage and ~$1 of backups. Production runs PostgreSQL 18.3 on aarch64 (Graviton) and the database
+is 1404 MB.
+
+Two things follow that this plan did not account for. **Tax is ~20% on everything, so every saving
+is a fifth bigger than its sticker.** And **`EC2-Other` is almost entirely cross-AZ traffic to the
+database** — $38.34 of its $42.01, growing month on month, because the instances are in
+`eu-west-1b` and both databases are in `eu-west-1a`. That is fixed for free by launching the
+replacement in `1a`, which is why the runbook now says so in bold. The rest of `EC2-Other` is
+$3.52 of gp2 volumes and a cent of snapshots — nothing to find there.
+
+Full breakdown, and the least-privilege IAM policy for reading this directly instead of from
+screenshots, are in `docs_local/AWS_COSTS.md`.
+
+**Do not right-size during this phase**, and in particular do not cut cores. The audit already
+argues this — four variables changing at once leaves four candidate causes for anything odd — and
+MONITORING.md §7 adds a second reason: the team page's p95 triples under its *own* concurrency,
+which is CPU-bound view rendering, so fewer vCPUs would make the worst page worse. Deploys also run
+`yarn install` and `assets:precompile` on the server and webpack takes whatever it is given.
+Memory is genuinely over-provisioned — 1.3 G of 15 G in use on 2026-12-22, against a ~1.8 G pool
+ceiling — but **right-sizing turns out to save nothing, and the audit above is wrong about this.**
+Checked 2026-12-23 against eu-west-1 on-demand: `c7i.xlarge` (4 vCPU, 8 G) is **$0.1915/hour against
+`t3.xlarge`'s $0.1824** — 5% *more* for half the memory. `t3` is burstable, and this box sits at
+15-20% CPU, comfortably inside the 40%-per-vCPU baseline it already pays for, so the spare 16 G is
+effectively free. The only shape that would actually cut the bill is `t3.large` at ~$67/month, and
+that halves the cores — which MONITORING.md §7 says is the wrong direction, because the team page's
+p95 triples under its own CPU-bound rendering. **Keep `t3.xlarge`. It is already the economical
+shape for this load profile; the saving is in a Savings Plan, not in the instance type.**
 
 **Phase 9 — Opportunistic, after the deadline work.** `react_on_rails 13.4 → 17` (four majors; needs
 `ruby >= 3.3`, so Phase 4 unblocks it, and it releases the `connection_pool` pin), `shakapacker

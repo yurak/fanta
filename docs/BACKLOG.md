@@ -8,10 +8,19 @@
    Rails 8.1.4 and Ruby 3.4.13 are live on production (2026-11-24), Passenger is on 6.2.2
    (2026-11-28), and the Rails 8.1 framework defaults went live 2026-12-14 — `load_defaults` is on
    8.1 and the checklist initializer is gone, so the framework side of the upgrade is finished.
-   What is left is Node 20.10 → 24 and Ubuntu 22.04 → 24.04; Node 20 went out of support
-   2026-04-30. Do Node first and the OS last, by replacing the instance rather than upgrading it in
-   place: the box holds only 125 M of real state, and its 16 G disk has 4.0 G free (3.0 G before the
-   stale bundles went on 2026-12-13), which is still no place to attempt a release upgrade.
+   What is left is Node 20.10 → 24 and Ubuntu 22.04 → 24.04, by replacing the instance rather than
+   upgrading it in place: the box holds only ~129 M of real state, and its 16 G disk has 3.9 G free,
+   which is no place to attempt a release upgrade. **22.04 standard support ends 2027-05-31** — five
+   months from 2026-12-23 — after which ESM through Ubuntu Pro runs to 2032.
+
+   Three things learned 2026-12-23 that change how this is scheduled. **Node 24 is verified** —
+   `yarn install` and a full production webpack build both pass on v24.24.0, `yarn.lock` has no
+   native modules at all, and `engines.node` must ship in the *same* commit as the server move or
+   every deploy fails (see the plan). **The new instance must go in `eu-west-1a`, not the `1b` the
+   current one sits in**: both RDS instances are in `1a`, so today every row read crosses an
+   availability zone at $0.01/GB — $38/month and growing, ≈$460/year, eliminated for free by picking
+   a different letter. And the migration therefore **pays for itself**, which makes January better
+   than April: quiet cutover windows are Jan 6-8, Jan 10-12 and Jan 12-15.
 
 2. **Viewport Migration** (mobile-first)
    8 stages, not started. Scope: legacy haml on the `application` layout (React pages are already device-width).
@@ -122,6 +131,69 @@ lower-risk early wins; the write-critical/real-time ones (lineup, auction) booke
     Overlaps on purpose with item 2 (Viewport Migration retires the separate mobile DOM) and item 8
     (the React rewrite retires the HAML entirely) — but both are weeks away and the caching in steps
     1–3 is independent of either, so it is not work that gets thrown away.
+
+    **Do this one first, and it is not caching.** Found 2026-12-23 with `pg_stat_statements`:
+    `ApplicationController#preload_nav_teams` runs on **every HTML request of every signed-in user**
+    and preloads `:results` and `:teams` for each of that user's leagues. Those two statements are
+    **44% of every row the database returns** — `SELECT results.* WHERE league_id IN (…)` alone is
+    25.8%, 20.7 M calls at 307 rows, and at **1313 bytes per row across 18 columns** that is
+    **≈40 GB/day**, about a third of the entire cross-AZ transfer bill (`docs_local/AWS_COSTS.md`).
+    The whole `results` table is 7,821 rows and 10 MB; we re-read it roughly 800,000 times.
+
+    What it buys is a boolean. `LeaguesHelper#league_link` asks `league.results.any?` to decide
+    whether to link at the results page, and `user_team_by_league` wants one team out of `:teams`.
+    Replace both with a single grouped query per request — `Result.where(league_id: ids).distinct
+    .pluck(:league_id)` returns ~20 integers instead of 307 wide rows — or a counter cache. Dropping
+    `:results` from the preload without that would restore an N+1, so do them together.
+
+    **This also bounds what the caching below can buy.** Fragment caching skips *rendering*; it does
+    not skip a preload that has already run in the controller. Step 2 (`standings/_table`) is
+    rendering exactly this data, so caching it leaves all 40 GB/day on the wire. Fix the payload
+    first, then cache what is left.
+
+    **Six hazards, all verified on production 2026-12-22 before any of this is written.**
+
+    *(a) Caching is already live, and it outlives deploys.* `config.cache_store` is commented out in
+    `production.rb`, but Rails' default applies and `perform_caching` is true, so `Rails.cache` is
+    **already** an `ActiveSupport::Cache::FileStore` on `tmp/cache` — and `tmp/cache` is in
+    `linked_dirs`, so it is `shared/tmp/cache` and **survives every release**. The first `cache do`
+    block anybody writes starts persisting across deploys with no config change and no review.
+
+    *(b) The template digest does not cover helpers.* Rails invalidates a fragment when its
+    **template** changes, not when a helper or model method the template calls changes. The chrome is
+    built almost entirely out of helpers — `league_link`, `user_team_by_league`, `any_wishlist?`,
+    `logo_path`, `avatar_path` — so editing one ships a new release that keeps serving the old
+    markup. It fails in production only: development runs `null_store`.
+
+    *(c) `_right_nav` carries live state, and nothing touches the league.* It renders the LIVE badge,
+    the next match, the active tour's locked status and the auction badge, all of which change on the
+    2-minute and 15-minute crons rather than on a user action. `Tour`, `Team` and `Auction` all
+    `belongs_to :league` **without `touch: true`**, so `league.updated_at` does not move when a tour
+    locks or an auction round advances — it is the wrong cache key. Either the key carries tour status
+    and auction state, or the nav is split into a cached shell and an uncached live strip.
+
+    *(d) `_left_nav` varies by more than user + league.* Every string goes through `t()`, so a key
+    without `I18n.locale` serves Ukrainian chrome to an English reader. `current_user&.admin?` adds
+    the manage and rails_admin links to the help modal, so a key without it either leaks those to a
+    normal user or hides them from an admin. Add `any_wishlist?` and the current league (it drives
+    `nav-logo-#{team.league == league}`) and the real key is user × league × locale × admin — many
+    entries for a fragment this cheap, so measure the hit rate before assuming it pays.
+
+    *(e) Disk.* The box is at 75% of 16 G with 3.9 G free, and `FileStore` has neither a size cap nor
+    eviction: it grows until something clears it. The only thing that does is the weekly
+    `tmp:cache:clear` (Sunday 04:20), which also cold-starts everything at once. Item 1 says this disk
+    has no room for an OS upgrade — filling it with cache files makes that job harder.
+
+    *(f) Dropping the duplicate render is a behaviour change, not a perf change.* `tours/show.html.haml:69`
+    renders `_mob_show` unconditionally, and CSS hides whichever is wrong — which is **always correct,
+    on any device**. Choosing server-side means device detection, and a wrong guess serves the wrong
+    layout with no fallback, on every page for every user, to buy 20-28% of render time. The safe
+    version is responsive markup serving both, which is a view rewrite rather than a conditional.
+
+    **Verify with allocations, not with p95 alone.** Per-request allocations are what prove the work
+    changed; the daily p95 can be read any way you like. Both failure modes are already on record in
+    MONITORING.md §7 — the query fixes looked like wins and bought ~2 ms, and the team page looked
+    like a regression while its allocations sat flat at 317-329k and only its traffic moved.
 
 ## No detailed plan yet
 
