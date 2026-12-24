@@ -1,0 +1,19 @@
+- state = charge_state(charge)
+.join-payment
+  .join-submitted-price-row
+    .join-submitted-price-label
+      .join-submitted-price-label-main= t('join.payment.label', tournament: join.tournament.name)
+      - unless charge.discount_none?
+        .join-submitted-price-label-note= t("join.payment.discount.#{charge.discount_kind}", percent: charge.discount_percent)
+    .join-submitted-price-value
+      - if charge.amount < charge.base_amount
+        %s.join-payment-old-price= hryvnias(charge.base_amount)
+      = charge.free? ? t('join.payment.state.free') : hryvnias(charge.amount)
+
+  - if state == :checking
+    %p.join-payment-note= t('join.payment.checking')
+    = link_to t('join.payment.refresh'), join_path(join, returned: 1)
+  - else
+    %p.join-payment-note= charge.last_payment&.failure? && !charge.paid? ? t('join.payment.failed') : t("join.payment.state.#{state}")
+    - if charge.payable?
+      = button_to t('join.payment.pay'), join_payment_path(join), class: 'blue-btn'

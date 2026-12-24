@@ -622,6 +622,39 @@
   }
 }
 
+.join-payment {
+  margin-bottom: 32px;
+
+  .join-submitted-price-row {
+    margin-bottom: 16px;
+  }
+
+  .join-payment-old-price {
+    font-size: 16px;
+    color: #847577;
+    margin-right: 8px;
+  }
+
+  .join-payment-note {
+    font-size: 15px;
+    color: #847577;
+    margin: 0 0 16px;
+  }
+}
+
+.join-payment-questions {
+  font-size: 15px;
+  color: #261FFF;
+}
+
+.join-payment-line {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 16px 12px;
+  font-size: 13px;
+  color: #847577;
+}
+
 .join-submitted-steps-title {
   font-family: 'Nunito Bold';
   font-size: 15px;

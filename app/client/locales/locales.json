@@ -611,7 +611,6 @@
       "title": "Divisions"
     },
     "errors": {
-      "connection_refused": "Oops! Failed to connect to the Web Console middleware.\nPlease make sure a rails development server is running.\n",
       "format": "%{attribute} %{message}",
       "messages": {
         "accepted": "must be accepted",
@@ -666,9 +665,7 @@
           "one": "%{count} error prohibited this %{model} from being saved",
           "other": "%{count} errors prohibited this %{model} from being saved"
         }
-      },
-      "unacceptable_request": "A supported version is expected in the Accept header.\n",
-      "unavailable_session": "Session %{id} is no longer available in memory.\n\nIf you happen to run on a multi-process server (like Unicorn or Puma) the process\nthis request hit doesn't store %{id} in memory. Consider turning the number of\nprocesses/workers to one (1) or using a different server in development.\n"
+      }
     },
     "flash": {
       "actions": {
@@ -821,6 +818,32 @@
       "no_active_leagues_subtitle": "Select one of available leagues and play",
       "no_active_leagues_title": "You currently have no active leagues",
       "no_leagues": "No available leagues at the moment",
+      "payment": {
+        "bank_unavailable": "The bank is not responding. Please try again in a few minutes.",
+        "checking": "We are checking your payment. It usually takes a few minutes, there is no need to pay again.",
+        "destination": "MantraFootball season subscription: %{tournament}",
+        "discount": {
+          "manual": "Amount changed by an admin",
+          "new_tournament": "%{percent}% off for a new league",
+          "newcomer": "%{percent}% off for newcomers"
+        },
+        "failed": "The bank declined the previous payment. Try again or use another card.",
+        "go": "Pay",
+        "label": "Season subscription: %{tournament}",
+        "paid_subtitle": "Your subscription is paid. Thank you for your support!",
+        "pay": "Pay with monobank",
+        "questions": "Questions? Message an admin on Telegram",
+        "refresh": "Refresh",
+        "state": {
+          "checking": "Checking payment",
+          "free": "Free",
+          "paid": "Paid",
+          "refund_due": "Refund needed",
+          "refunded": "Refunded",
+          "unpaid": "Not paid"
+        },
+        "step": "Pay for the season subscription online. Your application is marked as paid automatically."
+      },
       "remove_logo": "Remove",
       "rules_link": "Read rules",
       "rules_title": "Foundation first, success follows",
@@ -1065,6 +1088,26 @@
         "approve": "Approve",
         "approved": "Application approved",
         "approved_title": "Approved",
+        "charge": {
+          "already_paid": "The application is already paid, its amount cannot be changed",
+          "amount": "Amount, ₴",
+          "approve_unpaid_confirm": "This application is not paid. Put the team in a league anyway?",
+          "bank_busy": "Amount not changed: the bank is processing a payment or not responding. Try again in a few minutes.",
+          "by_hand": "marked by hand",
+          "column": "Payment",
+          "filter_all": "Any payment",
+          "filter_paid": "Paid",
+          "filter_unpaid": "Not paid",
+          "invalid_amount": "Enter an amount from 0 to 100000 ₴",
+          "mark_paid": "Money received",
+          "mark_paid_confirm": "Confirm that the money has been received?",
+          "mark_refunded": "Money returned",
+          "ok": "Payment updated",
+          "refund_double": "paid twice",
+          "refund_rejected": "paid application rejected",
+          "refunds_due": "Refunds to make (online payments: in the monobank cabinet):",
+          "save": "Save"
+        },
         "empty": "No pending applications",
         "filter_team": "Team name",
         "filter_user_id": "User ID",
@@ -1080,6 +1123,7 @@
         "tab_approved": "Approved",
         "tab_initial": "In Progress",
         "tab_pending": "Pending",
+        "tab_rejected": "Rejected",
         "team": "Team",
         "tg_connected": "Telegram connected",
         "tg_disconnected": "Telegram not connected",
@@ -1393,6 +1437,8 @@
         "show": "View",
         "show_clubs": "Clubs of the tournament",
         "show_leagues": "Leagues of the tournament",
+        "subscription_price": "Season subscription price, ₴",
+        "subscription_price_hint": "Blank: no online payment, and the tournament is not listed on the fees page. Applications already submitted keep their amount.",
         "title": "Tournaments",
         "updated": "Tournament %{name} updated"
       },
@@ -2039,6 +2085,9 @@
           "tour_open": "⚽️ <a href=\"%{url}\">Round %{number}</a> · deadline %{deadline} · lineup %{lineup}",
           "tour_upcoming": "⚽️ <a href=\"%{url}\">Round %{number}</a> · not open yet, deadline %{deadline}"
         },
+        "join": {
+          "paid": "%{icon} Your payment of %{amount} for %{tournament_name} has been received ✅\n\nTeam: %{team_name}. <a href=\"%{url}\">View the application</a>\n\n#join #%{code}"
+        },
         "logo": {
           "approved": "✅ Your uploaded logo has been approved and is now available when editing <a href=\"%{url}\">your teams</a>.\n\n#logo",
           "rejected": "❌ Your uploaded logo was rejected by a moderator. <a href=\"%{url}\">Try uploading a different image</a>.\n\n#logo"
@@ -2336,8 +2385,8 @@
         "tournament": {
           "belgium": "Belgium League",
           "brazil": "Brazil League",
+          "britain": "England Second Division",
           "england": "England League",
-          "england_2": "England Second Division",
           "england_3": "England Third Division",
           "europe": "Europe League",
           "france": "France League",
@@ -3340,6 +3389,32 @@
       "no_active_leagues_subtitle": "Обери одну з доступних ліг та грай",
       "no_active_leagues_title": "У тебе наразі немає активних ліг",
       "no_leagues": "Наразі немає доступних ліг",
+      "payment": {
+        "bank_unavailable": "Банк зараз не відповідає. Спробуйте за кілька хвилин.",
+        "checking": "Перевіряємо оплату. Зазвичай це триває кілька хвилин, платити ще раз не потрібно.",
+        "destination": "Сезонна підписка MantraFootball: %{tournament}",
+        "discount": {
+          "manual": "Суму змінив адміністратор",
+          "new_tournament": "Знижка %{percent}% за нову лігу",
+          "newcomer": "Знижка %{percent}% для новачка"
+        },
+        "failed": "Банк відхилив попередній платіж. Спробуйте ще раз або оберіть іншу картку.",
+        "go": "Оплатити",
+        "label": "Сезонна підписка: %{tournament}",
+        "paid_subtitle": "Підписку оплачено. Дякуємо за підтримку!",
+        "pay": "Оплатити через monobank",
+        "questions": "Є питання? Напишіть адміністратору в Telegram",
+        "refresh": "Оновити стан",
+        "state": {
+          "checking": "Перевіряємо оплату",
+          "free": "Безкоштовно",
+          "paid": "Оплачено",
+          "refund_due": "Потрібне повернення",
+          "refunded": "Повернено",
+          "unpaid": "Не оплачено"
+        },
+        "step": "Оплатіть сезонну підписку онлайн. Заявка стане оплаченою автоматично."
+      },
       "remove_logo": "Видалити",
       "rules_link": "Читати правила",
       "rules_title": "Спочатку правила — потім перемоги",
@@ -3586,6 +3661,26 @@
         "approve": "Підтвердити",
         "approved": "Заявку підтверджено",
         "approved_title": "Прийняті",
+        "charge": {
+          "already_paid": "Заявку вже оплачено, суму змінити не можна",
+          "amount": "Сума, ₴",
+          "approve_unpaid_confirm": "Заявку не оплачено. Все одно поставити команду в лігу?",
+          "bank_busy": "Суму не змінено: банк обробляє платіж або не відповідає. Спробуйте за кілька хвилин.",
+          "by_hand": "позначено вручну",
+          "column": "Оплата",
+          "filter_all": "Будь-яка оплата",
+          "filter_paid": "Оплачені",
+          "filter_unpaid": "Неоплачені",
+          "invalid_amount": "Вкажіть суму від 0 до 100000 ₴",
+          "mark_paid": "Гроші отримано",
+          "mark_paid_confirm": "Позначити, що гроші вже отримано?",
+          "mark_refunded": "Гроші повернуто",
+          "ok": "Оплату оновлено",
+          "refund_double": "оплачено двічі",
+          "refund_rejected": "оплачену заявку відхилено",
+          "refunds_due": "Потрібно повернути гроші (онлайн-платежі — у кабінеті monobank):",
+          "save": "Зберегти"
+        },
         "empty": "Немає заявок на розгляді",
         "filter_team": "Назва команди",
         "filter_user_id": "ID користувача",
@@ -3601,6 +3696,7 @@
         "tab_approved": "Прийняті",
         "tab_initial": "В процесі",
         "tab_pending": "Очікують",
+        "tab_rejected": "Відхилені",
         "team": "Команда",
         "tg_connected": "Telegram підключено",
         "tg_disconnected": "Telegram не підключено",
@@ -3913,6 +4009,8 @@
         "show": "Переглянути",
         "show_clubs": "Клуби турніру",
         "show_leagues": "Ліги турніру",
+        "subscription_price": "Ціна сезонної підписки, ₴",
+        "subscription_price_hint": "Порожньо: онлайн-оплати немає, турнір не показується на сторінці цін. На вже подані заявки зміна не впливає.",
         "title": "Турніри",
         "updated": "Турнір %{name} оновлено"
       },
@@ -4488,6 +4586,9 @@
           "tour_open": "⚽️ <a href=\"%{url}\">Тур %{number}</a> · дедлайн %{deadline} · склад %{lineup}",
           "tour_upcoming": "⚽️ <a href=\"%{url}\">Тур %{number}</a> · ще не відкрито, дедлайн %{deadline}"
         },
+        "join": {
+          "paid": "%{icon} Оплату %{amount} за турнір %{tournament_name} отримано ✅\n\nКоманда: %{team_name}. <a href=\"%{url}\">Переглянути заявку</a>\n\n#join #%{code}"
+        },
         "logo": {
           "approved": "✅ Ваше завантажене лого схвалено і тепер доступне при редагуванні <a href=\"%{url}\">ваших команд</a>.\n\n#logo",
           "rejected": "❌ Ваше завантажене лого відхилено модератором. <a href=\"%{url}\">Спробуйте завантажити інше зображення</a>.\n\n#logo"
@@ -4767,8 +4868,8 @@
         "tournament": {
           "belgium": "Чемпіонат Бельгії",
           "brazil": "Чемпіонат Бразилії",
+          "britain": "Другий Дивізіон Англії",
           "england": "Чемпіонат Англії",
-          "england_2": "Другий Дивізіон Англії",
           "england_3": "Третій Дивізіон Англії",
           "europe": "Ліга Чемпіонів",
           "france": "Чемпіонат Франції",

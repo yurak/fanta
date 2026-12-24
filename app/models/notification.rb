@@ -25,7 +25,8 @@ class Notification < ApplicationRecord
     tour_ddl_5h: 10,
     tour_ddl_3h: 11,
     tour_ddl_2h: 12,
-    tour_ddl_1h: 13
+    tour_ddl_1h: 13,
+    join_paid: 14
   }
 
   enum :priority, {

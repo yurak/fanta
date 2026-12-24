@@ -72,6 +72,16 @@ every :minute do
   rake_checked 'notifications:send_pending', slug: 'notifications-send-pending'
 end
 
+# Ask monobank about invoices whose webhook never came (it is not sent for an expired one at all)
+every '2,7,12,17,22,27,32,37,42,47,52,57 * * * *' do
+  rake_checked 'payments:sync', slug: 'payments-sync'
+end
+
+# Notice refunds made in the monobank cabinet whose webhook was lost
+every '25 3 * * *' do
+  rake_checked 'payments:sync_refunds', slug: 'payments-sync-refunds'
+end
+
 # Send notifications by Telegram bot before tour deadline (5, 3, 2 and 1 hours out).
 every 5.minutes do
   rake_checked 'tg:send_tour_deadline', slug: 'tg-send-tour-deadline'
