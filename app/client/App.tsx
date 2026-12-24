@@ -1,3 +1,4 @@
+import { Suspense, lazy } from "react";
 import { RouterProvider, createBrowserRouter } from "react-router-dom";
 import Leagues from "./pages/Leagues";
 import { withBootstrap } from "./bootstrap/withBootstrap";
@@ -16,10 +17,19 @@ import Divisions from "./pages/Divisions";
 import Wishlists from "./pages/Wishlists";
 import Wishlist from "./pages/Wishlist";
 
+// Lazy, alone among these: it is the only page that needs a drag-and-drop library, and it is a
+// settings page visited once. Imported the usual way it would put ~40KB into the bundle every
+// other page loads.
+const TeamOrder = lazy(() => import("./pages/TeamOrder"));
+
 const router = createBrowserRouter([
   {
     path: "/dashboard",
     element: <Dashboard />,
+  },
+  {
+    path: "/team_order",
+    element: <Suspense fallback={null}><TeamOrder /></Suspense>,
   },
   {
     path: "/leaderboard",

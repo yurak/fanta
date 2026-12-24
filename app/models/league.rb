@@ -50,7 +50,6 @@ class League < ApplicationRecord
         SQL
       )
   }
-  scope :serial, -> { serial_order.includes(:division, :results, :season, :teams, :tournament, :tours) }
 
   def all_tours_closed?
     tours.any? && tours.all?(&:closed?)

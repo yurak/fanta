@@ -10,9 +10,10 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_19_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_23_200000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
+  enable_extension "pg_stat_statements"
 
   create_table "article_tags", force: :cascade do |t|
     t.string "name", default: "", null: false
@@ -554,6 +555,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_19_120000) do
     t.integer "budget", default: 260
     t.integer "transfer_slots", default: 0
     t.bigint "tournament_id"
+    t.integer "nav_position"
     t.index ["league_id"], name: "index_teams_on_league_id"
     t.index ["tournament_id"], name: "index_teams_on_tournament_id"
     t.index ["user_id"], name: "index_teams_on_user_id"

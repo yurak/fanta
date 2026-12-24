@@ -22,6 +22,10 @@ append it to this list so future sessions don't rediscover it. Keep entries shor
 - Commit messages are a SUBJECT LINE ONLY — no body, no bullet list, no trailer. Imperative,
   short, sentence case, as the existing history reads. The reasoning belongs in the code as a
   comment, or in `docs/`, where it is read; nobody goes looking for it in `git log`.
+  - Comments are written in ENGLISH everywhere, never Ukrainian — in app code, specs, front-end,
+    scripts and config alike. In Ruby application code avoid comments altogether: name the method so
+    the code reads without them, and put reasoning that genuinely needs prose in `docs/` or in the
+    spec. Specs and front-end files may carry comments, still in English.
 - Working notes go in `docs_local/`, which is gitignored: lists being worked through, one-off
   findings, anything true only until it is dealt with. `docs/` is for what the project keeps.
   A fresh clone has no `docs_local/`, so nothing may depend on a file being there.
@@ -401,6 +405,15 @@ append it to this list so future sessions don't rediscover it. Keep entries shor
   userscript fails every import loudly, which is the intended direction. Scores that did land in the
   wrong round leave no trace in `tournament_matches` — look for `round_players` whose club has no
   FINISHED match in that round.
+- `pg_stat_statements` answers two questions wrong unless you know its shape, and both failures look
+  like real measurements. **A deploy creates new `queryid`s**: entries are re-created the moment the
+  app restarts, the pre-deploy ones freeze at their totals, and diffing against a queryid written
+  down yesterday shows zero movement on *everything* — which reads exactly like an idle site. Match
+  on query text plus `stats_since`. **And one `queryid` has several rows**, one per (userid, dbid),
+  so `WHERE queryid IN (...)` returns several per statement and any code that indexes them by
+  queryid silently keeps the last — on 2026-12-24 that made `BEGIN` look frozen at 8.5 M when the
+  real figure was 52 M. Always `SUM(calls) ... GROUP BY queryid`. Carry a control that *cannot* be
+  still (`BEGIN` on a live site) or you will not notice either one.
 - A Loki `unwrap` range aggregation MUST carry its own `by (...)` (or sit inside `avg()`/`sum()`):
   `| logfmt` promotes EVERY field of a lograge line to a label (`path`, `user_id`, `allocations`,
   `status`, `db`, `view`...), so `quantile_over_time(0.95, ... | unwrap duration [5m])` groups by all
