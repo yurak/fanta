@@ -13,4 +13,9 @@ class WelcomeController < ApplicationController
     # for them to do.
     redirect_to current_user.active_leagues? ? dashboard_path : joins_path
   end
+
+  # Price in hryvnias => its tournaments, the dearest first.
+  def fees
+    @fees = Tournament.where.not(subscription_price: nil).order(subscription_price: :desc, id: :asc).group_by(&:subscription_price)
+  end
 end

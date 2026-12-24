@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_23_200000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_24_180000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -172,6 +172,36 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_200000) do
     t.integer "number"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+  end
+
+  create_table "join_charges", force: :cascade do |t|
+    t.bigint "join_id", null: false
+    t.integer "base_amount", null: false
+    t.integer "amount", null: false
+    t.integer "discount_kind", default: 0, null: false
+    t.integer "discount_percent", default: 0, null: false
+    t.integer "status", default: 0, null: false
+    t.boolean "paid_manually", default: false, null: false
+    t.datetime "paid_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["join_id"], name: "index_join_charges_on_join_id", unique: true
+  end
+
+  create_table "join_payments", force: :cascade do |t|
+    t.bigint "join_charge_id", null: false
+    t.string "invoice_id", null: false
+    t.string "page_url", null: false
+    t.integer "amount", null: false
+    t.integer "status", default: 0, null: false
+    t.datetime "expires_at", null: false
+    t.datetime "bank_modified_at"
+    t.string "failure_reason"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["invoice_id"], name: "index_join_payments_on_invoice_id", unique: true
+    t.index ["join_charge_id"], name: "index_join_payments_on_join_charge_id"
+    t.index ["status"], name: "index_join_payments_on_status"
   end
 
   create_table "joins", force: :cascade do |t|
@@ -632,6 +662,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_200000) do
     t.boolean "skip_round_check", default: false, null: false
     t.boolean "live_scores_enabled", default: false, null: false
     t.string "slug_suffix", default: "", null: false
+    t.integer "subscription_price"
     t.index ["code"], name: "index_tournaments_on_code", unique: true
   end
 
@@ -802,6 +833,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_200000) do
   add_foreign_key "club_transfers", "clubs", column: "old_club_id"
   add_foreign_key "club_transfers", "players"
   add_foreign_key "clubs", "tournaments"
+  add_foreign_key "join_charges", "joins"
+  add_foreign_key "join_payments", "join_charges"
   add_foreign_key "joins", "auction_bids"
   add_foreign_key "joins", "seasons"
   add_foreign_key "joins", "teams"

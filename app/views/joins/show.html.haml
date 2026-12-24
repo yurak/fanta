@@ -11,22 +11,24 @@
     .join-submitted-body
       .join-submitted-left
         %h1.join-submitted-title= t('join.submitted_page.title')
-        %p.join-submitted-subtitle= t('join.submitted_page.subtitle')
+        %p.join-submitted-subtitle= @charge&.paid? ? t('join.payment.paid_subtitle') : t('join.submitted_page.subtitle')
 
-        -# .join-submitted-price-row
-        -#   .join-submitted-price-label
-        -#     .join-submitted-price-label-main= t('join.submitted_page.price_label')
-        -#     .join-submitted-price-label-note= t('join.submitted_page.price_note')
-        -#   .join-submitted-price-value= "💰 500 #{t('join.submitted_page.price')}"
+        - if flash[:alert]
+          .alert.alert-warning= flash[:alert]
+
+        = render 'joins/payment', join: @join, charge: @charge if @charge
 
         %h3.join-submitted-steps-title= t('join.submitted_page.steps_title')
         %ol.join-submitted-steps
-          - t('join.submitted_page.steps').each do |step|
+          - join_steps(@charge).each do |step|
             %li.join-submitted-step= step
 
-        = link_to 'https://t.me/mantra_help', class: 'blue-btn', target: '_blank' do
-          = t('join.submitted_page.contact_btn')
-          = image_tag('icons/telegram.svg', class: 'join-submitted-tg-icon')
+        - if @charge
+          = link_to t('join.payment.questions'), 'https://t.me/mantra_help', class: 'join-payment-questions', target: '_blank', rel: 'noopener'
+        - else
+          = link_to 'https://t.me/mantra_help', class: 'blue-btn', target: '_blank' do
+            = t('join.submitted_page.contact_btn')
+            = image_tag('icons/telegram.svg', class: 'join-submitted-tg-icon')
 
       .join-submitted-right
         .join-submitted-card

@@ -47,6 +47,11 @@
                     .join-tournament-meta= join.team.human_name
                   .join-tournament-action
                     .join-status-badge{ class: "join-status-#{join.status}" }= t("join.status.#{join.status}")
+                - if join.charge
+                  .join-payment-line
+                    %span= "#{hryvnias(join.charge.amount)} · #{t("join.payment.state.#{charge_state(join.charge)}")}"
+                    - if join.charge.payable? && !join.charge.checking?
+                      = link_to t('join.payment.go'), join_path(join)
         .join-col
           .join-card-header
             %h2.join-card-title= t('join.title')

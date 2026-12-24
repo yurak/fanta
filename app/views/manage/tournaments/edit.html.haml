@@ -58,6 +58,10 @@
             .form-group.col-md-6
               = f.label :lineup_increment
               = f.number_field :lineup_increment, class: 'form-control', step: 'any'
+          .form-group
+            = f.label :subscription_price, t('manage.tournaments.subscription_price')
+            = f.number_field :subscription_price, class: 'form-control', min: 1, step: 1
+            %small.form-text.text-muted= t('manage.tournaments.subscription_price_hint')
 
       .card.mb-3{ style: 'max-width: 780px;' }
         .card-header= t('manage.tournaments.options')

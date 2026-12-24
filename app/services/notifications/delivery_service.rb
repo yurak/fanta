@@ -14,7 +14,8 @@ module Notifications
       auction_sales_ddl: TelegramBot::Auction::SalesDdlNotifier,
       auction_start_bids: TelegramBot::Auction::StartBidsNotifier,
       auction_round_ddl: TelegramBot::Auction::RoundDdlNotifier,
-      auction_squad_complete: TelegramBot::Auction::SquadCompleteNotifier
+      auction_squad_complete: TelegramBot::Auction::SquadCompleteNotifier,
+      join_paid: TelegramBot::JoinPaidNotifier
     }.freeze
 
     attr_reader :notification

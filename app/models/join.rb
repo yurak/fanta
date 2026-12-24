@@ -5,6 +5,8 @@ class Join < ApplicationRecord
   belongs_to :auction_bid
   belongs_to :season
 
+  has_one :charge, class_name: 'JoinCharge', dependent: :destroy, inverse_of: :join
+
   enum :status, { initial: 0, pending: 1, approved: 2, rejected: 3 }
 
   scope :current_season, -> { where(season_id: Season.last&.id) }
