@@ -775,6 +775,34 @@ window. A two-minute delta of `pg_stat_user_tables` on 2026-12-23 put `tournamen
 **16× below** its 209-day average. A snapshot of the top 60 statements is kept at
 `docs_local/pss_snapshot_20261223.json`; diff against it rather than quoting the totals.
 
+**Confirmed 2026-12-24.** `:results` came out of `preload_nav_teams` and deployed to production at
+12:26. One hour later, with a control that proves the method:
+
+| | calls since the deploy |
+|---|---|
+| `SELECT teams.* WHERE league_id IN (…)` — left in place | **7,443** |
+| `SELECT results.* WHERE league_id IN (…)` — removed | **no entry at all** |
+
+The statement is not merely slower or rarer; it stopped existing. At its historical rate — 20.8 M
+calls over 209 days, 307 rows each, 1313 bytes a row — that is **≈40 GB/day off the wire**, and the
+cross-AZ line in `docs_local/AWS_COSTS.md` should fall with it.
+
+**Two traps cost four attempts at this measurement, and both produce confident nonsense.**
+
+*A deploy creates new `queryid`s.* The entries for these statements were re-created at 12:29:44,
+the moment Passenger restarted, while the pre-deploy entries stayed frozen at their old totals.
+Diffing against a queryid captured before a deploy therefore shows **zero movement on everything**,
+which reads exactly like "the site is idle". Match on query text and `stats_since`, not on a
+queryid you wrote down yesterday.
+
+*One `queryid` has several rows.* `pg_stat_statements` keeps a row per (userid, dbid, queryid), so
+`WHERE queryid IN (…)` returns several rows per statement and any code that indexes them by queryid
+silently keeps whichever came last. Here that was a near-idle row, and `BEGIN` appeared frozen at
+8.5 M while the real figure was 52 M. **Always `SUM(calls) … GROUP BY queryid`.**
+
+The control is what saved this: `BEGIN` cannot stand still on a live site, and Loki put 1,893
+signed-in requests in the fifteen minutes the counters claimed were empty.
+
 **No migration, deliberately.** The extension is an operations tool that no application code
 references, and a migration would run it on every developer machine and in CI. It propagates on its
 own through `bin/db_pull`, whose dump carries `CREATE EXTENSION`; verified on a scratch database

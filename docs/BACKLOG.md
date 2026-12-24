@@ -273,3 +273,27 @@ lower-risk early wins; the write-critical/real-time ones (lineup, auction) booke
   the standings and the autobot. Gotcha: a whole championship is thousands of players, so reuse the
   lazy-loaded picker and the paginated `Players::Query` rather than shipping the pool in one payload.
   ~3-5 days.
+
+13. **Two small payload leaks left after the nav preload fix** — see [MONITORING.md](MONITORING.md) §9
+    Both measured 2026-12-24, both an order of magnitude below what was just removed, so neither is
+    urgent — recorded so they are not rediscovered from scratch.
+
+    *`Api::LeaguesController#filtered_leagues` preloads `:results` for every viewable league.* That
+    is **800 leagues and 7,821 rows — the entire `results` table — at 1313 bytes a row, 9.8 MB per
+    call.** It exists to answer `league.results.any?` inside `league_link`, the same boolean the nav
+    preload was feeding. Removing the preload outright would restore an N+1 across hundreds of
+    leagues, so this one needs a grouped `Result.where(league_id: ids).distinct.pluck(:league_id)`
+    or a counter, not a deletion. **The endpoint is called 34 times a day** out of 201,197 requests,
+    so the whole thing is ~333 MB/day — under 1% of what the nav preload cost.
+
+    *`Club.for_tm_id` loads 350 of 448 clubs and filters in Ruby.* The fallback branch,
+    `where.not(reserve_club_ids: ['--- []', nil]).find { ... }`, runs when the `tm_url` match misses:
+    13 k calls/day at ~96 KB, **≈1.25 GB/day**. No index helps — `reserve_club_ids` is YAML text in
+    a string column. It is an import path (`PlayerHtmlParser`, `ApiParser`,
+    `ClubTransfers::HistoryImporter`, `RequestBuilder`), not a web request, and
+    `HistoryImporter` already keeps a `@club_cache`; the fix is to build the reserve-id map once per
+    run rather than per call.
+
+    **For scale**: removing `:results` and `:teams` from `ApplicationController#preload_nav_teams`
+    on 2026-12-24 took **≈50 GB/day** off the wire. These two together are about 1.5 GB/day, and
+    half of that is an importer.

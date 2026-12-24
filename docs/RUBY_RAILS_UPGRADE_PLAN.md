@@ -425,10 +425,34 @@ wanted.
 
 Build and verify at leisure; the window itself is short. Order matters in exactly one place.
 
-1. **Before anything** — lower the DNS TTL (or confirm the Elastic IP, which is the better path:
-   rollback becomes moving one IP back). Take an EBS snapshot of the current root volume; that is
-   the user's job in the console, since this account has no IAM instance role, no registered SSM
-   and no CLI credentials — the only out-of-band channel is the serial console.
+1. **The Elastic IP is already in place — done 2026-12-24.** Production runs on
+   **`46.137.168.55`**, an address the account owns (`Association.IpOwnerId` is the account id, not
+   `amazon`). Until that day the account held no Elastic IPs at all and both instances carried
+   Amazon-assigned addresses, so an earlier draft of this runbook told you to "move the Elastic IP
+   across" when there was none to move.
+
+   **The cutover is therefore an EIP reassociation, not a DNS change.** Point the address at the new
+   instance and traffic follows in seconds; rollback is pointing it back. Nothing waits on TTL and
+   nothing depends on a resolver somewhere honouring it.
+
+   Doing it ahead of time also removed a **standing availability risk**: an auto-assigned address
+   survives a reboot but **not a stop/start**, and AWS schedules host-retirement events that require
+   exactly that. Production would have come back on a different address with DNS still pointing at
+   the old one.
+
+   What it cost, and the lesson in it: associating the EIP **changes the instance's public address
+   immediately**, and the old one is released at once. The site is down from that moment until the
+   A record is updated — on 2026-12-24 that was about a minute, with Cloudflare's resolver the last
+   to let go of the stale entry while Google and Quad9 had already moved. Lower the TTL to 60 and
+   let the old one expire *before* associating, and do the Route 53 edit in the same sitting.
+   `PRODUCTION_SERVER` in `config/application.yml` also has to be updated, or the next deploy opens
+   an SSH connection to a released address: `Capfile` loads that file into `ENV` and
+   `config/deploy/production.rb` reads the host from it.
+
+   Still to do here: lower the TTL again before the January cutover (it is at 60 now and can stay),
+   and take an EBS snapshot of the current root volume. The snapshot is the user's job in the
+   console, since this account has no IAM instance role, no registered SSM and no CLI credentials —
+   the only out-of-band channel is the serial console.
 2. **Build the new box** alongside the old one, same `t3.xlarge`, 48 G gp3, and — this is not a
    detail — in **`eu-west-1a`, NOT the `eu-west-1b` the current box sits in.** Both RDS instances
    live in `eu-west-1a`, so today every row the application reads crosses an availability zone and
@@ -438,9 +462,31 @@ Build and verify at leisure; the window itself is short. Order matters in exactl
    replacement in `1a` takes it to zero. **≈$460/year for picking a different letter in a dropdown**,
    and it is free only while the box is being replaced anyway.
    RVM + Ruby 3.4.13, Node 24, nginx + Passenger from the Phusion repo using the `signed-by`
-   keyring layout, then `apt-mark hold` the four Passenger packages. **Decide YJIT here, explicitly**
-   — build with or without `--enable-yjit`, because `load_defaults 8.1` turns it on by itself
-   outside development and a Ruby built with it will not be a no-op like today's.
+   keyring layout, then `apt-mark hold` the four Passenger packages.
+
+   **YJIT: decided 2026-12-24 — build the new Ruby WITH it.** Rust is needed at build time:
+
+   ```
+   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+   rvm install ruby-3.4.13 --enable-yjit
+   ruby -v    # must print +YJIT; today's production prints +PRISM only
+   ```
+
+   Only the new instance. The current box is retired within days, so rebuilding its Ruby would risk
+   a live machine for nothing.
+
+   The reasoning, and its limits. MONITORING.md §7 measures **three quarters of the time on the
+   heaviest pages as Ruby and rendering** (match page: db 95 ms of 442; team page: 133 of 582),
+   which is exactly what a JIT speeds up and exactly what the query work could not touch. Memory is
+   the cost — Shopify measured YJIT on Ruby 3.3 at **+21% on average** on Linux x86-64, reduced
+   again in 3.4, with `--yjit-mem-size` available to cap it. Against this box that is noise: 1.3 G
+   in use of 15 G, a Passenger pool ceiling near 1.8 G, so +21% is roughly +380 M.
+
+   **Building with support is not the same as switching it on, and this is the part that makes the
+   decision cheap.** `load_defaults 8.1` sets `yjit = !Rails.env.local?`, so it will come on by
+   itself — but `config.yjit = false` turns it off again with a deploy, no rebuild. Treat the
+   published benchmark numbers as synthetic and measure instead: the daily p95 for the four
+   endpoints over Dec 16-22 is in MONITORING.md §7 and is the before-figure.
 3. **Carry the state.** It is small: `shared/public` (129 M of uploads) is the only irreplaceable
    thing, plus `config/master.key` and `config/application.yml`, `HC_PING_KEY` from `~/.profile`,
    `/etc/default/alloy` (the Grafana token), `/etc/apt/preferences.d/cloud-init-hold`, and the
