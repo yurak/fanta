@@ -1,0 +1,20 @@
+# Advisories bundler-audit must not fail CI on. Every entry needs a reason and a way out —
+# an id parked here without one is how a backlog becomes invisible. Re-check these whenever
+# the blocking pin moves; `bundle exec bundle-audit check --update` lists them as ignored.
+ignore:
+  # devise 4.9 -> 5.0.4. Both are Medium and both need the major upgrade, which changes the
+  # Warden/Rails integration and our Devise views. Tracked in docs/BACKLOG.md.
+  # Confirmable change-email race: we do not use :confirmable.
+  - GHSA-57hq-95w6-v4fc
+  # Timeoutable open redirect via request.referrer: we do not use :timeoutable.
+  - GHSA-jp94-3292-c3xv
+
+  # shakapacker 7.1 -> 9.5. The pin is deliberate: react_on_rails 13.4 does not support 8/9.
+  # EnvironmentPlugin(process.env) inlines a secret only where the BUNDLED source names it as
+  # process.env.<KEY>; nothing under app/client does, so the exposure needs a dependency to
+  # reference one of our key names by chance. Re-verify when react_on_rails is upgraded.
+  - GHSA-96qw-h329-v5rg
+
+  # simplecov 0.22 -> 1.3.3, blocked by coveralls_reborn, which pins ~> 0.22.0. Test-only gem
+  # reading its own resultset files; it never runs anywhere but CI and a developer's machine.
+  - GHSA-v34c-wjr3-v6v9

@@ -297,3 +297,108 @@ lower-risk early wins; the write-critical/real-time ones (lineup, auction) booke
     **For scale**: removing `:results` and `:teams` from `ApplicationController#preload_nav_teams`
     on 2026-12-24 took **≈50 GB/day** off the wire. These two together are about 1.5 GB/day, and
     half of that is an importer.
+
+14. **Load one active tour per league instead of every tour of every league** — see
+    [MONITORING.md](MONITORING.md) §9
+    Measured 2026-12-24, after `:results` and `:teams` came out of
+    `ApplicationController#preload_nav_teams`. What is left in that preload is
+    `{ tours: :tournament_round }`, and it is now the largest single payload on the wire:
+    **`tours` ≈6.3 GB/day and `tournament_rounds` ≈6.2 GB/day**, together ~12.5 GB.
+
+    It loads **840 tour rows** for a 26-league user — every tour of every league, a whole season
+    each — to pick **one tour per league**. `League#active_tour` then sorts them in memory through
+    `earliest_loaded_tour`.
+
+    **Do not simply delete it, the way `:results` and `:teams` were deleted.** Measured on the same
+    user:
+
+    | | queries | tour rows held |
+    |---|---|---|
+    | with the preload | 7, and `active_tour` is free | 840 |
+    | without it | 5, then **+26** for `active_tour` | 0 |
+
+    Both paths pick the same tours (verified), but removal costs ~24 extra queries on every page of
+    every signed-in user — roughly 4.8 M a day — and they are not cheap `EXISTS` lookups:
+    `earliest_queried_tour` eager-loads `tournament_rounds` and sorts on status priority and
+    deadline. Trading ~16 GB/day for that is not obviously right.
+
+    **The fix is a single query that returns only the active tour per league**, which keeps the
+    query count where it is and drops 840 rows to 26:
+
+    ```sql
+    SELECT DISTINCT ON (tours.league_id) tours.*
+    FROM tours JOIN tournament_rounds ON tournament_rounds.id = tours.tournament_round_id
+    WHERE tours.league_id IN (...)
+    ORDER BY tours.league_id, <the ACTIVE_TOUR_PRIORITY ranking>, <deadline, direction by closed>
+    ```
+
+    The ordering already exists in `League#earliest_queried_tour`; generalise it to many leagues.
+
+    **Budget a day, most of it verification.** Getting this wrong is silent — the nav keeps working
+    and simply links to a different tour. `loaded_deadline_key` returns `Float::INFINITY` for any
+    tour whose `tournament_round` is not loaded, so a half-done preload changes the answer without
+    raising anything. When the current preload was added, 499 league/tour pairs across 25 managers
+    were compared on both paths before shipping; the replacement needs the same check.
+
+15. **Security: two code holes left, and the dependency backlog the scanners uncovered**
+    Audited 2026-12-25, scanners wired up 2026-12-26.
+
+    **Done:** `brakeman` and `bundler-audit` are in the Gemfile (`:development, :test`), gated in
+    CI after RuboCop, and runnable locally as `bundle exec rake security`. Brakeman's default check
+    set reports **0 warnings**; its optional checks (`-A`) add 40 — 35 `Unscoped Find`, 4 reverse
+    tabnabbing, and `config.force_ssl` being commented out in `production.rb` (nginx redirects, so
+    the cookie `secure` flag is what is actually missing). Those are a separate pass, not a gate.
+
+    *The audit's own correction:* the first bundler-audit run was reported here as finding two
+    advisories. It had run against a stale `ruby-advisory-db`. With `--update` the real figure was
+    **105**, across 25 gems. Updating everything that fits the Gemfile's existing constraints —
+    `rails` 8.1.4 → 8.1.4.1, plus `rack`, `nokogiri`, `loofah`, `addressable`, `rails-html-sanitizer`,
+    `net-ssh`, `rubyzip`, `rdoc`, `bootsnap`, `json`, `crass`, `rack-proxy`, `rails_admin` 3.3.0 →
+    3.3.2, `selenium-webdriver`, `websocket-driver` 0.8.2 → 0.9.2, `websocket-extensions` 0.1.5 →
+    0.3.0 — plus lifting the `puma` pin from `~> 6.0` to `~> 7.2` (nothing in production runs puma;
+    Passenger serves the app) took it to **4**. Those four are parked in `.bundler-audit.yml`, each
+    with its reason and its way out; that file is the list to revisit, not this paragraph:
+
+    | gem | have | needs | blocked by |
+    |---|---|---|---|
+    | `devise` | 4.9 | 5.0.4 | major upgrade; neither advisory touches us (no `:confirmable`, no `:timeoutable`) |
+    | `shakapacker` | 7.1 | 9.5.0 | `react_on_rails` 13.4 does not support 8/9 — the two move together |
+    | `simplecov` | 0.22 | 1.3.3 | `coveralls_reborn` pins `~> 0.22.0`; test-only |
+
+    **Still open — CSRF is switched off on `UsersController#update`.** `skip_before_action
+    :verify_authenticity_token, only: :update`, so any cross-site form can post to it on behalf of
+    a logged-in visitor. `user_params` permits `avatar, ital_pos_naming, locale, name,
+    notifications, time_zone` — no email, no password, so this is not account takeover. It is
+    enough to rename someone silently or **switch their notifications off**, which in a fantasy
+    league means a missed deadline and an unset lineup. The skip is almost certainly there because
+    the React page posts without the token; the fix is to send the token from the client, not to
+    drop the check. Brakeman does not flag this — it has no check for a skipped token on a
+    non-GET action, which is exactly why it is written down here.
+
+    **Still open — `article.description.html_safe`** in `articles/show.html.haml:48`. Writing an
+    article is gated by CanCanCan and only `admin?` gets `can :manage, :all`, so this is an
+    admin-to-user stored XSS, not a public one. Low urgency while the only authors are admins — and
+    a hole that opens silently the day a description starts arriving from anywhere else.
+
+    **Dependency triage on the JS side, so the next person does not re-do it.** `yarn audit`
+    reports 8 critical and 183 high. **All eight criticals sit under `webpack-dev-server`**
+    (`proxy-addr`, `websocket-driver`, `shell-quote`, `path-to-regexp` via express/sockjs/launch-editor),
+    which never runs in production — nginx serves compiled assets, and no Node process serves
+    requests. Exploiting them needs repo or CI access already. The same goes for `js-yaml`
+    (shakapacker, cosmiconfig), `serialize-javascript` (a webpack plugin) and `cross-spawn`
+    (eslint, webpack-cli). This is why `yarn audit` is NOT a CI gate: it would be red forever on
+    findings that cannot reach a user.
+
+    Three packages actually reach browsers:
+
+    | package | have | fixed in | note |
+    |---|---|---|---|
+    | `follow-redirects` (via `axios`) | 1.16.0 | 1.16.1 | a patch bump, a `resolutions` line |
+    | `@remix-run/router` (via `react-router-dom`) | 1.14.2 | 1.23.2 | XSS via open redirect, within 1.x |
+    | `react-router` | 6.21.2 | **7.18.3** | ReDoS in `matchPath`; no 6.x fix, so a major upgrade |
+
+    `package.json` already carries `resolutions`, so the first two are a line each.
+
+    Checked and found clean: no SQL injection (the three interpolations in `Managers::Leaderboard`
+    and `Players::Query` splice constants and bind the user's value with `?` after `.to_i`), and the
+    `raw()` calls in the Kaminari templates render the repo's own locale strings.
