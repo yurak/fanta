@@ -218,7 +218,18 @@ Flip it *after* the deploy has built the bundle under the new Ruby, not before: 
 app with that Ruby, and `Gemfile`'s `ruby '3.4.13'` makes an old bundle refuse to boot.
 `passenger` is not a runtime gem — only `capistrano-passenger`, in the dev group.
 
-**Staging done 2026-11-23** (`54.171.16.152`, a separate box that mirrors production: Ubuntu 22.04.3,
+**Staging was replaced on 2026-12-26**, the same day as the production box and before the cutover —
+`54.74.106.206` (Elastic IP), `i-03d4d56d36e0a8a92`, Ubuntu 24.04.5, Ruby 3.4.13 **with YJIT**,
+nginx 1.24, Passenger 6.3.1, Node 24.24.0, psql 18.7, Alloy labelled `env="staging"`. The old box
+`i-0af45c2a15125c61f` is stopped, not terminated. See `docs_local/NEW_BOX_BUILD.md`.
+
+Worth recording because it undercuts the word "mirrors" below: by 2026-12-26 staging had Passenger
+**6.2.2** against production's 6.0.18 and psql 18 against production's 14, i.e. the rehearsal box
+had drifted AHEAD of the thing it was rehearsing, and the 6.2.2 upgrade it was meant to prove was
+never carried to production. A mirror is a claim that has to be re-checked, not a property a box
+keeps.
+
+**Staging first upgraded 2026-11-23** (then `54.171.16.152`, a separate box that mirrored production: Ubuntu 22.04.3,
 system RVM in `/usr/local/rvm`, nginx 1.18, one app, Node v20.9.0, 3.8 G RAM). Ruby 3.4.13 built
 against the system OpenSSL 3.0.2 with a plain `rvm install` — the `--with-openssl-dir` dance is a
 Homebrew problem only. Gemset `fanta` + bundler 2.4.21 in place, and `cap staging rvm:check` now
@@ -340,6 +351,17 @@ ever attempted, but it does not need recreating on a new machine.
 RVM + the target Ruby + Node + nginx/Passenger, deploy to it, copy `shared/public` (125 M) and
 `shared/config`, then move the Elastic IP across. The database is RDS and is not involved.
 
+**Why 24.04 and not 26.04, decided 2026-12-26.** The console offers 26.04 LTS by default and it is
+not disqualified: Phusion publishes a `resolute` suite (Passenger up to 6.3.1, the same ceiling as
+`noble`), pgdg has `resolute-pgdg`, and NodeSource moved to a distro-independent `nodistro` suite
+years ago. It was rejected on two counts. Phusion's `noble` module **pins the nginx ABI exactly**
+(`nginx-common >= 1.24.0-2ubuntu7.1, << 1.24.1`) while the `resolute` package carries no version
+bound at all — and a Passenger module that does not match its nginx is precisely what took
+production down for six minutes on 2026-11-24. Second, the build inventory in
+`docs_local/NEW_BOX_BUILD.md` was taken against 24.04; on 26.04 its glibc, OpenSSL and nginx package
+names become guesses. 24.04 runs to 2029-04, which is far enough out that the extra two years 26.04
+would buy do not pay for either risk. Launched from `ami-06425da233ee9182e` (Canonical, 2026-12-18).
+
 **Size it the same — `t3.xlarge`, 4 vCPU, 16 G RAM — with a 40–60 G root instead of 16 G.** Only
 the disk is short. Measured on 2026-11-01: 2.5 G of 15.8 G RAM in use, swap untouched across 19
 days of uptime, and Passenger capped at a pool of 6 processes of roughly 105 M, so the application
@@ -425,6 +447,51 @@ wanted.
 
 Build and verify at leisure; the window itself is short. Order matters in exactly one place.
 
+#### On the day — agreed 2026-12-29, 18:30 UTC (20:30 Kyiv)
+
+Both boxes are built and deployed. The identifiers, so none of this has to be looked up under time
+pressure:
+
+| | old (live) | new |
+|---|---|---|
+| instance | `i-04360977672de3a62` | `i-0600eefccae5fa025` |
+| address | `46.137.168.55` (EIP `eipalloc-044ee88a085e3e0c2`) | `18.201.116.215` |
+| private / Loki `host` | `ip-172-31-39-196` | `ip-172-31-19-133` |
+
+**Pre-flight, changing nothing.** `/` and `/players` answer 200 by IP with a `Host:` header;
+`crontab -l` on the new box says *no crontab*; `RubyVM::YJIT.enabled?` is true in the booted app;
+`REVISION` matches the live box; nginx listens on `:443` and the mapped passenger module has no
+`(deleted)` marker.
+
+**Then, in this order and no other:**
+
+1. **`crontab -r` on the OLD box, `46.137.168.55`.** First, always. Both boxes share one RDS and
+   `auction_rounds:process` is not idempotent, so two crontabs at once corrupts data rather than
+   causing downtime — the one failure here that is not reversible. On 2026-12-26 a deploy to the new
+   box left 16 jobs live against production for nine minutes; the damage audit came back clean, but
+   that was luck, not a margin.
+2. **Reassociate the EIP** from the old instance to `i-0600eefccae5fa025`. The `fanta-ops` IAM user
+   has neither `AllocateAddress` nor `AssociateAddress` — verified 2026-12-26 — so this step is the
+   **user's**, in the EC2 console under Network & Security → Elastic IPs → Actions → Associate.
+3. **Confirm the domain serves the new box** before going further.
+4. **`PRODUCTION_SERVER=18.201.116.215 BRANCH=staging bundle exec cap production deploy`.**
+   `BRANCH=staging` is not optional: `origin/master` is four commits behind and deploying the
+   default would silently roll production back. `whenever` installs the crontab on the new box as
+   part of this step, which is how cron comes back.
+5. **Prove exactly one crontab exists**: 16 jobs on the new box, none on the old.
+
+**Afterwards.** Stop the old instance, do not terminate it — it is the rollback for a week. Leave
+its Alloy running for the same reason, and read dashboards with `host="ip-172-31-19-133"` pinned
+until it is switched off for good (backlog item 17).
+
+**The gap this opens.** Between step 1 and step 4 no machine holds the crontab — by design. Measured
+deploys on 2026-12-26 were 5–8 minutes, so with the IP move and the checks expect **15–25 minutes**
+with `tours:lock_deadline` (every 5 min) and `auction_rounds:process` (every 2 min) not running. A
+tour whose deadline falls in that window locks late and lineups stay editable past it. Keep tour and
+auction deadlines out of **18:00–19:30 UTC on 29 December**. Live scoring is not a concern: a `live`
+match is driven to `finished` by continued polling regardless of kickoff, so `tours:live_inject`
+simply catches up.
+
 1. **The Elastic IP is already in place — done 2026-12-24.** Production runs on
    **`46.137.168.55`**, an address the account owns (`Association.IpOwnerId` is the account id, not
    `amazon`). Until that day the account held no Elastic IPs at all and both instances carried
@@ -496,15 +563,24 @@ Build and verify at leisure; the window itself is short. Order matters in exactl
    `/etc/nginx/sites-enabled/fanta.conf`. Getting this wrong on 2026-11-24 cost 197 HTTP 500s over
    six minutes, and nothing in the deploy fails when it happens.
 5. **Deploy and smoke-test by IP**, before any DNS or IP move: the four endpoints from MONITORING.md,
-   a React page, a lineup, an auction. Confirm uploads render, Rollbar reports, Alloy ships to Loki,
-   and `grep passenger /proc/$(cat /run/nginx.pid)/maps` has no `(deleted)` marker.
+   a React page, a lineup, an auction. Confirm uploads render, Alloy ships to Loki, and
+   `grep passenger /proc/$(cat /run/nginx.pid)/maps` has no `(deleted)` marker. Do **not** put
+   "Rollbar reports" on this list — the account is deactivated and answers every report with
+   `429 "This account has been deactivated"` (MONITORING.md), so it cannot be verified on either
+   box. Loki is the only error channel the cutover has.
 6. **Stop cron on the old box FIRST.** This is the one ordering that can corrupt data rather than
    cause downtime. Both boxes point at the same RDS, and `auction_rounds:process` is **not
    idempotent** — `AuctionRounds::Creator` run twice builds a duplicate next round. The same is true
    of anything that creates rather than updates. Exactly one machine may hold the crontab at any
    moment: `crontab -r` on the old box, then move the IP, then `whenever --update-crontab` on the new
    one (a deploy does this). Healthchecks will flag the gap; that is correct and expected.
-7. **After** — keep the old instance **stopped, not terminated**, for a week. A stopped instance
+7. **Leave Alloy running on the old box, and read dashboards with `host` pinned.** Both boxes
+   ship under identical labels, so until one is switched off every ungrouped panel sums them and
+   reads as doubled traffic. Switching Alloy off at the cutover would be the wrong fix: the old box
+   is the rollback, and a rollback with no logs is not one. Pin
+   `host="ip-172-31-19-133"` in queries for the week instead, and see backlog item 17 for the
+   shutdown once the instance is stopped for good.
+8. **After** — keep the old instance **stopped, not terminated**, for a week. A stopped instance
    costs only its EBS (~$1.5/month for 16 G), which is the cheapest insurance available. Then
    terminate, and drop the snapshot a month later. Re-point CI: `runs-on: ubuntu-24.04` in
    `.github/workflows/ci.yml`, pinned to 22.04 today precisely to match this server.
