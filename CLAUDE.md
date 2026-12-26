@@ -405,15 +405,38 @@ append it to this list so future sessions don't rediscover it. Keep entries shor
   userscript fails every import loudly, which is the intended direction. Scores that did land in the
   wrong round leave no trace in `tournament_matches` — look for `round_players` whose club has no
   FINISHED match in that round.
-- `pg_stat_statements` answers two questions wrong unless you know its shape, and both failures look
-  like real measurements. **A deploy creates new `queryid`s**: entries are re-created the moment the
-  app restarts, the pre-deploy ones freeze at their totals, and diffing against a queryid written
-  down yesterday shows zero movement on *everything* — which reads exactly like an idle site. Match
-  on query text plus `stats_since`. **And one `queryid` has several rows**, one per (userid, dbid),
-  so `WHERE queryid IN (...)` returns several per statement and any code that indexes them by
-  queryid silently keeps the last — on 2026-12-24 that made `BEGIN` look frozen at 8.5 M when the
-  real figure was 52 M. Always `SUM(calls) ... GROUP BY queryid`. Carry a control that *cannot* be
-  still (`BEGIN` on a live site) or you will not notice either one.
+- Proving a query stopped is harder than it looks, and `pg_stat_statements` produced five different
+  confident wrong answers over 2026-12-23/25. **Measure a delta between two reads, and carry a
+  control you can prove is running** — every failure below reads as "the statement is gone" and also
+  as "nobody is on the site", and only a live control tells them apart.
+  - **Cumulative totals are history, not now.** They run from `stats_reset` (May here), so they are
+    dominated by behaviour already fixed. `tournament_rounds` averaged 1.67 bn rows/day over 209 days
+    and was running at a sixteenth of that.
+  - **One `queryid` has several rows**, one per (userid, dbid). `WHERE queryid IN (...)` returns
+    several per statement and anything that indexes them by queryid keeps whichever came last — a
+    near-idle row made `BEGIN` look frozen at 8.5 M when the real figure was 52 M. Always
+    `SUM(calls) ... GROUP BY queryid`.
+  - **A deploy sometimes re-creates entries under new `queryid`s and sometimes does not.** On 12-24
+    it did, because the table sat at 4,899 of `max` 5,000 and entries were being evicted; on 12-25 it
+    did not. So neither "diff the old queryid" nor "look for a new entry" is reliable on its own —
+    find the statement by text, then diff whatever queryid it has now.
+  - **Pick the control for the code path you changed, not by eye.** `SELECT tours.* ... LEFT OUTER
+    JOIN tournament_rounds` only runs when `tours` is *not* preloaded, so it reads zero on a healthy
+    site and proves nothing. The controls that worked were the other two statements of the same
+    preload (`tours`/`tournament_rounds` by `IN`), which must move if the preload runs at all.
+
+  The confirmed result, for the shape of a good measurement: 17 minutes, `BEGIN` +2,953, the two
+  preload controls +2,184 and +2,308, and the removed statement exactly **0**.
+- The two security scanners are `bundle exec rake security` (brakeman + bundler-audit, the same
+  two commands CI runs after RuboCop), and each has a switch that decides whether it checks
+  anything at all. **Brakeman exits 0 even when it reports warnings** unless given
+  `--exit-on-warn`, so a step without it is decoration. Its DEFAULT check set is also not all of
+  it: `-A` adds the optional checks and takes this repo from 0 warnings to 40, so "brakeman is
+  green" means the default set, not a clean bill. **bundler-audit silently passes against a stale
+  `ruby-advisory-db`** — the first run here reported 2 advisories where `--update` found 105, and
+  nothing in the output says which database answered. Always `--update` in CI. Suppressions live
+  in `.bundler-audit.yml` with a reason and a way out per id; an id parked there without one is
+  how a backlog goes invisible.
 - A Loki `unwrap` range aggregation MUST carry its own `by (...)` (or sit inside `avg()`/`sum()`):
   `| logfmt` promotes EVERY field of a lograge line to a label (`path`, `user_id`, `allocations`,
   `status`, `db`, `view`...), so `quantile_over_time(0.95, ... | unwrap duration [5m])` groups by all
