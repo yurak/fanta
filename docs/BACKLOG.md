@@ -414,3 +414,54 @@ lower-risk early wins; the write-critical/real-time ones (lineup, auction) booke
     Checked and found clean: no SQL injection (the three interpolations in `Managers::Leaderboard`
     and `Players::Query` splice constants and bind the user's value with `?` after `.to_i`), and the
     `raw()` calls in the Kaminari templates render the repo's own locale strings.
+
+16. **Rotate the SSH key, and stop hard-coding it while you are there**
+    `mantrakey` is RSA, issued 2020, and has been the only way into both boxes for six years — long
+    enough that nobody can say which machines still hold a copy. Not urgent, and deliberately NOT
+    done during the 2026-12-29 instance cutover: the new box takes the same key so that the deploy
+    and both database scripts keep working untouched.
+
+    The reason it is a task rather than a one-liner is that the path is written down in three
+    places, two of them committed code:
+
+    ```
+    bin/db_pull:7               SSH_KEY="$HOME/.ssh/mantrakey.pem"
+    bin/db_push_to_staging:19   SSH_KEY="$HOME/.ssh/mantrakey.pem"
+    config/application.yml:16   DEPLOY_SSH_KEY: "~/.ssh/mantrakey.pem"
+    ```
+
+    So do the rotation and the cleanup together, in this order: generate an **ed25519** key; append
+    it to `authorized_keys` on the box ALONGSIDE the old one; make both `bin/*` scripts read
+    `DEPLOY_SSH_KEY` with the current path as the fallback, so a future rotation is one line in
+    `application.yml` and no code change; point `DEPLOY_SSH_KEY` at the new key; prove a deploy and
+    a `bin/db_pull` both work on it; only then remove the old key from `authorized_keys` and delete
+    the AWS key pair. Keeping both keys live until the new one is proven is what makes this
+    reversible — pulling the old one first turns a typo into a locked-out server with no console.
+
+    `mantrakey2023` also exists in the account and is used by nothing we could find; confirm and
+    delete it in the same pass.
+
+17. **Stop Alloy on the old box once the cutover has held**
+    Both boxes ship to Loki under the SAME stream labels — `app=fanta`, `env=production`,
+    `service_name=fanta`, `stream=nginx|rails` — and differ only by `host`
+    (`ip-172-31-39-196` old, `ip-172-31-19-133` new). That is what makes the new box visible on
+    every existing dashboard without a single panel edit, and it is also the trap: nothing in the
+    panels separates the two. Any query that does not group `by (host)` adds them together, so for
+    as long as both run, a rate panel reads as doubled traffic and an error count as doubled errors.
+
+    It is deliberately NOT part of the cutover itself. The old box stays up and stopped-not-
+    terminated for a week as the rollback (plan, Phase 8 step 8), and a rollback with no logs is
+    not a rollback. So leave Alloy running while the old instance is still a candidate to serve
+    traffic, and do this when the instance is stopped for good:
+
+    ```
+    sudo systemctl disable --now alloy
+    ```
+
+    `disable` as well as `stop`, or starting the instance again to investigate something silently
+    puts the double-counting back. Then confirm `ip-172-31-39-196` has aged out of the `host` label
+    values and re-read any dashboard panel whose numbers looked high during the overlap — those
+    readings were wrong, not a traffic spike.
+
+    Until then, read dashboards with `host="ip-172-31-19-133"` pinned, rather than trusting a
+    total.

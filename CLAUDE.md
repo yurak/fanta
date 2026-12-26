@@ -13,6 +13,19 @@ The feature backlog lives in [docs/BACKLOG.md](docs/BACKLOG.md) — read it for 
 priorities. Keep only planned/unfinished items: when a feature is finished, DELETE it from the
 file (do not keep a "done" section).
 
+## Reminders
+
+`docs_local/REMINDERS.md` holds scheduled work — cutover dates, things to do once something else
+has settled. Read it when you start, and if an item is due or overdue, say so.
+
+**Then ask.** An item there is a note the user left themselves, not an instruction to you: never
+start one because it is written down, however routine it looks, and least of all when it touches
+production. A `SessionStart` hook pastes the file in for the main session; a subagent gets this
+file instead, which is why the rule is written here as well.
+
+The file is in `docs_local/`, so a fresh clone will not have it. Its absence is normal and means
+nothing is scheduled — do not go looking for it elsewhere or recreate it from memory.
+
 ## Conventions
 
 Whenever you discover a non-obvious project rule, gotcha, or preferred pattern while working,
@@ -306,7 +319,16 @@ append it to this list so future sessions don't rediscover it. Keep entries shor
   `/etc/apt/trusted.gpg.d/`. Phusion rotates that key, so a box reverted to the old `apt-key` /
   `trusted.gpg.d` style fails with `NO_PUBKEY` on the next `apt update`; re-fetch the key into
   `/usr/share/keyrings/` rather than reaching for `apt-key`, which is deprecated and would put the
-  box back in the broken shape. Keep the four packages (`libnginx-mod-http-passenger`, `passenger`,
+  box back in the broken shape. **But Phusion's documented key URL is not the key the repository is
+  signed with.** `https://oss-binaries.phusionpassenger.com/auto-software-signing-gpg-key.txt`
+  serves `561F9B9CAC40B2F7`, while every suite — `jammy` and `noble` alike — signs its `Release`
+  with a SECOND key, `D870AB033FB45BD1` (fpr `C6F448ED4BC80A4E95257250D870AB033FB45BD1`, uid
+  "Phusion Automated Software Signing … **SHA256 signature**"), which that URL does not carry. So
+  following Phusion's own instructions on a fresh box gives `NO_PUBKEY D870AB033FB45BD1`. The key
+  is already on production at `/usr/share/keyrings/phusionpassenger.gpg`, in **keybox** format —
+  which is why `gpg --show-keys` on it answers "no valid OpenPGP data found" and you need
+  `gpg --no-default-keyring --keyring <file> --list-keys`. Copy that file from a box that works
+  rather than trusting a keyserver: it is the key that has been verifying the running Passenger. Keep the four packages (`libnginx-mod-http-passenger`, `passenger`,
   `passenger-dev`, `passenger-doc`) on `apt-mark hold` between deliberate upgrades.
 - RestClient follows 301, 302 and 307 by itself but NOT 308 — it raises
   `RestClient::PermanentRedirect` instead — and FotMob answers the bare
