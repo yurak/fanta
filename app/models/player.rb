@@ -15,7 +15,7 @@ class Player < ApplicationRecord
   has_many :transfers, dependent: :destroy
   has_many :club_transfers, dependent: :destroy
   has_many :wishlist_players, dependent: :destroy
-  has_one :player_absence, dependent: :destroy
+  has_many :player_absences, dependent: :destroy
 
   include SeasonStats
 
@@ -101,6 +101,10 @@ class Player < ApplicationRecord
 
   def full_name_reverse
     first_name ? "#{name} #{first_name}" : name
+  end
+
+  def current_absence(tournament_id)
+    player_absences.find { |absence| absence.tournament_id == tournament_id && absence.current? }
   end
 
   def full_name_with_positions

@@ -37,7 +37,7 @@ module LineupAssistant
     def call
       build_reply(request)
     rescue Anthropic::Errors::APIError, JSON::ParserError => e
-      raise Error, "#{e.class}: #{e.message}".gsub(api_key, '[FILTERED]')
+      raise Error, "#{e.class}: #{e.message}".gsub(api_key, '[FILTERED]'), cause: nil
     end
 
     private

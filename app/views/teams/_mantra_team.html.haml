@@ -164,8 +164,13 @@
     });
 
     // The next request is scheduled only after the previous one ends, whatever its outcome, so a
-    // failed one costs a tick and slow ones never pile up.
+    // failed one costs a tick and slow ones never pile up. A question fails on its own after five
+    // minutes, so nothing is worth waiting for past the sixth.
+    var pollUntil = Date.now() + 6 * 60 * 1000;
+
     function pollQuestion(question) {
+      var missing = false;
+
       setTimeout(function() {
         $.ajax({ url: question.attr("data-poll-url"), dataType: "html", timeout: 10000 })
           .done(function(html) {
@@ -181,8 +186,13 @@
             question.replaceWith(updated);
             question = updated;
           })
+          .fail(function(xhr) {
+            missing = xhr.status === 404;
+          })
           .always(function() {
-            if (question.attr("data-poll-url")) pollQuestion(question);
+            var over = missing || Date.now() >= pollUntil;
+
+            if (!over && question.attr("data-poll-url")) pollQuestion(question);
           });
       }, 3000);
     }

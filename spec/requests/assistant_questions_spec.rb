@@ -26,6 +26,13 @@ RSpec.describe 'AssistantQuestions' do
         expect { ask }.not_to have_enqueued_job
       end
 
+      it 'keeps the text in the form' do
+        ask
+        follow_redirect!
+
+        expect(response.parsed_body.at_css('.assistant-input').text.strip).to eq(text.strip.first(500))
+      end
+
       it 'explains why on the tab' do
         ask
         follow_redirect!
@@ -108,9 +115,16 @@ RSpec.describe 'AssistantQuestions' do
       end
 
       context 'when the question is too long' do
-        let(:text) { 'a' * 501 }
+        let(:text) { 'я' * 501 }
 
         it_behaves_like 'a refused question', :length
+
+        # the flash lives in the session cookie, which holds 4 KB
+        it 'survives a text too heavy for the cookie' do
+          post team_assistant_questions_path(team), params: { assistant_question: { question: '🤖' * 501 } }
+
+          expect(response).to redirect_to(team_path(team, anchor: 'assistant'))
+        end
       end
 
       context 'when the daily limit is used up, on another team as well' do

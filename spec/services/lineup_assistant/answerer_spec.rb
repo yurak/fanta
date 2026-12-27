@@ -62,6 +62,12 @@ RSpec.describe LineupAssistant::Answerer do
     expect(calls.first[:system]).to include('allowed_positions', 'subtracted')
   end
 
+  it 'keeps the eleven out of the text' do
+    answer
+
+    expect(calls.first[:system]).to include('do not list the eleven')
+  end
+
   context 'without a lineup in the answer' do
     let(:payloads) { [valid.merge('lineup' => [], 'formation' => team_module.name)] }
 
@@ -143,39 +149,76 @@ RSpec.describe LineupAssistant::Answerer do
   end
 
   describe 'availability refresh' do
-    let(:tournament_round) { question.tour.tournament_round }
-    let(:live) { true }
+    let(:tournament_attributes) { { live_scores_enabled: true, source: :fotmob } }
 
-    before { question.tour.league.tournament.update!(live_scores_enabled: live) }
+    before { tournament_round.tournament.update!(tournament_attributes) }
+
+    def tournament_round
+      question.tour.tournament_round
+    end
+
+    def checked(time)
+      squad_player(question.team, Position::STRIKER).tap do |player|
+        create(:tournament_match, tournament_round: tournament_round, host_club: player.club, page_url: '/matches/x',
+                                  absences_checked_at: time)
+      end
+    end
 
     it 'refreshes a round never checked' do
       answer
 
-      expect(Tours::ScheduleRefresher).to have_received(:call).with(tournament_round)
+      expect(Tours::ScheduleRefresher)
+        .to have_received(:call).with(tournament_round, budget: satisfy { |budget| budget.dup.take(100) == 10 })
     end
 
     it 'refreshes a round checked over a day ago' do
-      tournament_round.update!(schedule_refreshed_at: 25.hours.ago)
+      checked(25.hours.ago)
       answer
 
       expect(Tours::ScheduleRefresher).to have_received(:call)
     end
 
     it 'skips a round checked today' do
-      tournament_round.update!(schedule_refreshed_at: 1.hour.ago)
+      checked(1.hour.ago)
       answer
 
       expect(Tours::ScheduleRefresher).not_to have_received(:call)
     end
 
     context 'without live scores' do
-      let(:live) { false }
+      let(:tournament_attributes) { { live_scores_enabled: false, source: :fotmob } }
 
       it 'does not refresh' do
         answer
 
         expect(Tours::ScheduleRefresher).not_to have_received(:call)
       end
+    end
+
+    it 'refreshes a round whose pages gave no data, whatever the schedule pass says' do
+      tournament_round.update!(schedule_refreshed_at: 1.hour.ago)
+      checked(nil)
+      answer
+
+      expect(Tours::ScheduleRefresher).to have_received(:call)
+    end
+
+    context 'with another source' do
+      let(:tournament_attributes) { { live_scores_enabled: true, source: :sofascore } }
+
+      it 'does not refresh' do
+        answer
+
+        expect(Tours::ScheduleRefresher).not_to have_received(:call)
+      end
+    end
+
+    it 'fails a question that expired during the refresh', :aggregate_failures do
+      allow(Tours::ScheduleRefresher).to receive(:call) { question.update!(created_at: 6.minutes.ago) }
+      answer
+
+      expect(question.reload).to be_failed
+      expect(LineupAssistant::Client).not_to have_received(:call)
     end
 
     it 'answers even when the refresh fails', :aggregate_failures do

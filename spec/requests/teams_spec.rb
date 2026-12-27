@@ -86,15 +86,23 @@ RSpec.describe 'Teams' do
     describe 'the assistant tab' do
       let(:admin) { create(:admin, locale: :en, time_zone: 'Kyiv') }
       let(:team) { create(:team, user: admin) }
-      let(:round) { create(:tournament_round, schedule_refreshed_at: Time.utc(2026, 12, 27, 9)) }
-      let(:tour) { create(:set_lineup_tour, league: team.league, number: 17, tournament_round: round) }
-      let(:page) { response.parsed_body }
-      let(:tab) { page.at_css('.team-assistant') }
-      let(:availability) { tab.at_css('.assistant-availability').text.squish }
+      let(:tour) { create(:set_lineup_tour, league: team.league, number: 17) }
 
       before do
         travel_to Time.utc(2026, 12, 27, 12)
         tour
+      end
+
+      def page
+        response.parsed_body
+      end
+
+      def tab
+        page.at_css('.team-assistant')
+      end
+
+      def availability
+        tab.at_css('.assistant-availability').text.squish
       end
 
       def copy(key, **)
@@ -169,6 +177,20 @@ RSpec.describe 'Teams' do
           .to eq("Darwin Nunez #{copy('absence.suspension')} Early January 2027")
       end
 
+      it 'lists a suspension without a return date' do
+        absent_player('Darwin', 'Nunez', kind: :suspension, expected_return: '')
+        open_page
+
+        expect(tab.at_css('.assistant-absentee').text.squish).to eq("Darwin Nunez #{copy('absence.suspension')}")
+      end
+
+      it 'leaves absences in other tournaments out' do
+        absent_player('Darwin', 'Nunez', tournament: create(:tournament))
+        open_page
+
+        expect(tab.at_css('.assistant-absentee')).to be_nil
+      end
+
       it 'leaves outdated absences out' do
         absent_player('Darwin', 'Nunez', updated_at: 4.days.ago)
         open_page
@@ -182,25 +204,47 @@ RSpec.describe 'Teams' do
         expect(queries_to('player_absences') { open_page }.size).to eq(1)
       end
 
-      it 'says everybody is available, and when that was checked' do
-        open_page
+      describe 'availability' do
+        let(:player) { create(:player, tm_price: 1_000_000) }
+        let(:checked_at) { Time.utc(2026, 12, 27, 9) }
 
-        expect(availability).to eq("#{copy('all_available')} #{copy('checked_at', time: '27.12 11:00')}")
-      end
+        before do
+          create(:player_team, team: team, player: player)
+          create(:tournament_match, tournament_round: tour.tournament_round, host_club: player.club,
+                                    page_url: '/matches/x', absences_checked_at: checked_at)
+        end
 
-      it 'does not promise availability before the first check' do
-        round.update!(schedule_refreshed_at: nil)
-        open_page
+        it 'says everybody is available, and when that was checked' do
+          open_page
 
-        expect(availability).to eq(copy('not_checked'))
-      end
+          expect(availability).to eq("#{copy('all_available')} #{copy('checked_at', time: '27.12 11:00')}")
+        end
 
-      # absences older than that are ignored, so an empty list proves nothing
-      it 'does not promise availability on an outdated check' do
-        round.update!(schedule_refreshed_at: 4.days.ago)
-        open_page
+        # absences older than that are ignored, so an empty list proves nothing
+        context 'with an outdated check' do
+          let(:checked_at) { 4.days.ago }
 
-        expect(availability).to eq(copy('checked_at', time: '23.12 14:00'))
+          it 'does not promise availability' do
+            open_page
+
+            expect(availability).to eq(copy('checked_at', time: '23.12 14:00'))
+          end
+        end
+
+        context 'when FotMob refuses every request' do
+          let(:checked_at) { nil }
+
+          before do
+            allow(RestClient::Request).to receive(:execute).and_raise(RestClient::Forbidden)
+            Tours::ScheduleRefresher.call(tour.tournament_round)
+          end
+
+          it 'does not promise availability' do
+            open_page
+
+            expect(availability).to eq(copy('not_checked'))
+          end
+        end
       end
 
       it 'shows the last five questions of the tour, newest first' do

@@ -1925,7 +1925,7 @@
         "pending": "Analysing the squad, this can take up to a minute",
         "placeholder": "Who should I field in the next round?",
         "risks": "Risks",
-        "tab": "Assistant",
+        "tab": "🤖 Assistant",
         "tour": "Advice for round #%{number}"
       },
       "auction_number": "Auction #%{number}",
@@ -4399,7 +4399,7 @@
         "pending": "Аналізую склад, це може тривати до хвилини",
         "placeholder": "Кого поставити на наступний тур?",
         "risks": "Ризики",
-        "tab": "Помічник",
+        "tab": "🤖 Помічник",
         "tour": "Поради на тур №%{number}"
       },
       "auction_number": "Аукціон №%{number}",

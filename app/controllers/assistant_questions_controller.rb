@@ -1,4 +1,7 @@
 class AssistantQuestionsController < ApplicationController
+  RESTORED_LENGTH = 500
+  RESTORED_BYTES = 1500
+
   before_action :require_assistant
 
   def show
@@ -9,7 +12,8 @@ class AssistantQuestionsController < ApplicationController
     current_user.with_lock { new_question.save unless rejection }
     LineupAssistant::AnswerJob.perform_later(new_question) if new_question.persisted?
 
-    redirect_to team_path(team, anchor: 'assistant'), alert: (t("teams.assistant.errors.#{rejection}") if rejection)
+    flash.update(rejection_flash) if rejection
+    redirect_to team_path(team, anchor: 'assistant')
   end
 
   private
@@ -28,6 +32,12 @@ class AssistantQuestionsController < ApplicationController
 
   def question_params
     params.expect(assistant_question: [:question])
+  end
+
+  def rejection_flash
+    text = new_question.question.to_s.truncate(RESTORED_LENGTH, omission: '').truncate_bytes(RESTORED_BYTES, omission: '')
+
+    { alert: t("teams.assistant.errors.#{rejection}"), assistant_question: text }
   end
 
   def rejection

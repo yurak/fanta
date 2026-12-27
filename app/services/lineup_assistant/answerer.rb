@@ -2,6 +2,7 @@ module LineupAssistant
   class Answerer < ApplicationService
     ERROR_LENGTH = 255
     AVAILABILITY_TTL = 1.day
+    REFRESH_BUDGET = 10
 
     def initialize(question)
       @question = question
@@ -12,6 +13,7 @@ module LineupAssistant
       return unless question.pending?
 
       refresh_availability
+      ensure_not_expired
       save_answer(*checked_reply)
     rescue StandardError => e
       fail_question(e)
@@ -23,18 +25,23 @@ module LineupAssistant
 
     delegate :team, :tour, to: :question
 
+    def ensure_not_expired
+      raise Client::Error, 'Question expired before it was asked' if question.reload.stale?
+    end
+
     def refresh_availability
       return unless availability_outdated?
 
-      Tours::ScheduleRefresher.call(tour.tournament_round)
+      Tours::ScheduleRefresher.call(tour.tournament_round, budget: Scores::ScrapeBudget.new(limit: REFRESH_BUDGET))
     rescue StandardError => e
       Rollbar.error(e, assistant_question_id: question.id)
     end
 
     def availability_outdated?
-      return false unless tour.league.tournament.live_scores_enabled
+      tournament = tour.tournament_round.tournament
+      return false unless tournament.live_scores_enabled && tournament.fotmob?
 
-      checked_at = tour.tournament_round.schedule_refreshed_at
+      checked_at = team.absences_checked_at(tour)
       checked_at.nil? || checked_at < AVAILABILITY_TTL.ago
     end
 
@@ -57,7 +64,7 @@ module LineupAssistant
       reply = Client.call(system: Prompt.system(question.user.locale), prompt: prompt)
       replies << reply
 
-      [reply, LineupVerifier.new(team, reply.payload)]
+      [reply, LineupVerifier.new(team, tour, reply.payload)]
     end
 
     def save_answer(reply, verifier)

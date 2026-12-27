@@ -13,6 +13,7 @@ module PlayerAbsences
       PlayerAbsence.transaction do
         store_listed
         remove_recovered
+        match.update!(absences_checked_at: Time.current)
       end
 
       true
@@ -22,19 +23,22 @@ module PlayerAbsences
 
     attr_reader :match, :lineup
 
+    delegate :tournament_id, to: 'match.tournament_round'
+
     def data?
       SIDES.all? { |side| lineup&.dig(side).present? }
     end
 
     def store_listed
       listed_players.each do |player|
-        PlayerAbsence.find_or_initialize_by(player_id: player.id)
+        PlayerAbsence.find_or_initialize_by(player_id: player.id, tournament_id: tournament_id)
                      .update!(**attributes_for(player), updated_at: Time.current)
       end
     end
 
     def remove_recovered
       PlayerAbsence.joins(:player)
+                   .where(tournament_id: tournament_id)
                    .where(players: { club_id: [match.host_club_id, match.guest_club_id] })
                    .where.not(player_id: listed_players.map(&:id))
                    .delete_all

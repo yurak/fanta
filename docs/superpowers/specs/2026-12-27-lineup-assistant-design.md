@@ -23,9 +23,11 @@ First release is for admins on their own teams. Opening it to everybody is a lat
 3. An agent with tools: more flexible, more moving parts, slower.
 
 ## Behaviour
-- **Absences** are stored per player and refreshed by the schedule pass. Sync covers both clubs of a
-  match at once: players of either club who are no longer listed lose their row. No lineup block, or a
-  missing side, means "no data" and changes nothing.
+- **Absences** are stored per player and tournament, because FotMob lists suspensions per competition,
+  and refreshed by the schedule pass. Sync covers both clubs of a match at once: players of either club
+  who are no longer listed lose their row of that tournament. No lineup block, or a missing side, means
+  "no data": it changes nothing and the match does not count as checked. The date shown to the manager
+  is the oldest check among the matches of his squad, and none while any of them was never checked.
 - **Assistant tab** on the team page, after Transfers. It lists the squad's absentees without calling
   the LLM, with the date they were last checked, then a question box, then the last five questions for that
   tour, newest first. The tour is the open one, or the next inactive one when the current tour is locked.

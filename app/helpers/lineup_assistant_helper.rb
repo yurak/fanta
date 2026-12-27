@@ -1,6 +1,9 @@
 module LineupAssistantHelper
-  def assistant_absentees(team)
-    team.players.uniq.select { |player| player.player_absence&.current? }.sort_by(&:position_sequence_number)
+  def assistant_absentees(team, tour)
+    team.players.uniq.sort_by(&:position_sequence_number).filter_map do |player|
+      absence = player.current_absence(tour.tournament_round.tournament_id)
+      [player, absence] if absence
+    end
   end
 
   def assistant_availability_known?(checked_at)

@@ -1386,7 +1386,7 @@ ua:
     games: "📅 Матчі"
     transfers: "💰️ Трансфери"
     assistant:
-      tab: "Помічник"
+      tab: "🤖 Помічник"
       tour: "Поради на тур №%{number}"
       absentees: "Недоступні гравці"
       all_available: "Усі гравці команди доступні"

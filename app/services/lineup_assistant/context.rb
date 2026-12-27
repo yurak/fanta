@@ -13,7 +13,7 @@ module LineupAssistant
         formations: formations,
         players: Squad.call(team, tournament_round),
         current_lineup: current_lineup,
-        availability_checked_at: tournament_round.schedule_refreshed_at&.iso8601,
+        availability_checked_at: team.absences_checked_at(tour)&.iso8601,
         previous_questions: previous_questions
       }
     end

@@ -17,7 +17,7 @@ module LineupAssistant
       attr_reader :team, :tournament_round
 
       def players
-        @players ||= team.players.includes(:positions, :club, :player_absence).order(:id).to_a.uniq
+        @players ||= team.players.includes(:positions, :club, :player_absences).order(:id).to_a.uniq
       end
 
       def player_data(player)
@@ -29,7 +29,7 @@ module LineupAssistant
           positions: player.position_names,
           club: player.club.name,
           match: match_data(player.club_id),
-          absence: absence_data(player.player_absence),
+          absence: absence_data(player.current_absence(tournament_round.tournament_id)),
           season: season_data(history),
           last_rounds: last_rounds(history)
         }
@@ -61,7 +61,7 @@ module LineupAssistant
       end
 
       def absence_data(absence)
-        return unless absence&.current?
+        return unless absence
 
         { kind: absence.kind, expected_return: absence.expected_return }
       end

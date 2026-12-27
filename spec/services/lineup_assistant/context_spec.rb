@@ -35,12 +35,16 @@ RSpec.describe LineupAssistant::Context do
     end
 
     it 'has the time the availability was checked' do
-      tournament_round.update!(schedule_refreshed_at: 1.hour.ago)
+      match = create(:tournament_match, tournament_round: tournament_round, host_club: club, page_url: '/matches/x',
+                                        absences_checked_at: 1.hour.ago)
 
-      expect(context[:availability_checked_at]).to eq(tournament_round.schedule_refreshed_at.iso8601)
+      expect(context[:availability_checked_at]).to eq(match.absences_checked_at.iso8601)
     end
 
-    it 'has no check time when the availability was never checked' do
+    it 'has no check time when the round was refreshed but no match page had the data' do
+      tournament_round.update!(schedule_refreshed_at: 1.hour.ago)
+      create(:tournament_match, tournament_round: tournament_round, host_club: club, page_url: '/matches/x')
+
       expect(context[:availability_checked_at]).to be_nil
     end
   end
@@ -95,6 +99,12 @@ RSpec.describe LineupAssistant::Context do
       create(:player_absence, player: player, kind: :suspension, expected_return: 'Soon')
 
       expect(entry[:absence]).to eq(kind: 'suspension', expected_return: 'Soon')
+    end
+
+    it 'ignores an absence in another tournament' do
+      create(:player_absence, player: player, tournament: create(:tournament))
+
+      expect(entry[:absence]).to be_nil
     end
 
     it 'ignores an outdated absence' do

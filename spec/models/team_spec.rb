@@ -405,6 +405,45 @@ RSpec.describe Team do
     end
   end
 
+  describe '#absences_checked_at(tour)' do
+    let(:tour) { create(:set_lineup_tour, league: team.league) }
+    let(:players) { create_list(:player, 2) }
+
+    before { players.each { |player| create(:player_team, team: team, player: player) } }
+
+    def match(host_club, checked_at, **)
+      create(:tournament_match, tournament_round: tour.tournament_round, host_club: host_club,
+                                page_url: '/matches/x', absences_checked_at: checked_at, **)
+    end
+
+    it 'is the oldest check among the matches of the squad' do
+      oldest = match(players.first.club, 3.hours.ago)
+      match(create(:club), 1.hour.ago, guest_club: players.last.club)
+
+      expect(team.absences_checked_at(tour)).to eq(oldest.reload.absences_checked_at)
+    end
+
+    it 'is nil while one of them was never checked' do
+      match(players.first.club, 1.hour.ago)
+      match(players.last.club, nil)
+
+      expect(team.absences_checked_at(tour)).to be_nil
+    end
+
+    it 'leaves out matches of other clubs, of other rounds and without a page' do
+      checked = match(players.first.club, 1.hour.ago)
+      match(create(:club), nil)
+      match(players.last.club, nil, tournament_round: create(:tournament_round))
+      match(players.last.club, nil, page_url: '')
+
+      expect(team.absences_checked_at(tour)).to eq(checked.reload.absences_checked_at)
+    end
+
+    it 'is nil without matches' do
+      expect(team.absences_checked_at(tour)).to be_nil
+    end
+  end
+
   describe '#opponent_by_match(match)' do
     context 'when team is host' do
       it 'returns guest team' do

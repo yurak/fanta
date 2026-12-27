@@ -1,7 +1,8 @@
 RSpec.describe LineupAssistant::LineupVerifier do
-  subject(:verifier) { described_class.new(team, payload) }
+  subject(:verifier) { described_class.new(team, tour, payload) }
 
   let(:team) { create(:team) }
+  let(:tour) { create(:set_lineup_tour, league: team.league) }
   let(:team_module) { TeamModule.order(:id).first }
   let!(:squad) { formation_squad(team, team_module) }
   let(:payload) { payload_for(team_module, squad) }
@@ -88,6 +89,12 @@ RSpec.describe LineupAssistant::LineupVerifier do
     create(:player_absence, player: goalkeeper)
 
     expect(verifier.errors).to contain_exactly("Player #{goalkeeper.id} is unavailable")
+  end
+
+  it 'allows a player absent in another tournament only' do
+    create(:player_absence, player: goalkeeper, tournament: create(:tournament))
+
+    expect(verifier.errors).to be_empty
   end
 
   it 'allows a player whose absence is outdated' do

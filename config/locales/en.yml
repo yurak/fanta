@@ -1363,7 +1363,7 @@ en:
     games: "📅 Games"
     transfers: "💰️ Transfers"
     assistant:
-      tab: "Assistant"
+      tab: "🤖 Assistant"
       tour: "Advice for round #%{number}"
       absentees: "Unavailable players"
       all_available: "All players of the team are available"

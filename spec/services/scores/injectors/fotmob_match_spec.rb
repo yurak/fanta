@@ -346,7 +346,7 @@ RSpec.describe Scores::Injectors::FotmobMatch do
 
     context 'when run_mode is :schedule' do
       it 'stores the absence' do
-        expect(player.reload.player_absence).to be_injury
+        expect(player.player_absences.sole).to be_injury
       end
     end
 
@@ -354,7 +354,7 @@ RSpec.describe Scores::Injectors::FotmobMatch do
       let(:finished_status) { { 'started' => true, 'finished' => false, 'scoreStr' => '0 - 0' } }
 
       it 'stores nothing' do
-        expect(player.reload.player_absence).to be_nil
+        expect(player.player_absences).to be_empty
       end
     end
 
@@ -369,7 +369,7 @@ RSpec.describe Scores::Injectors::FotmobMatch do
       let!(:player) { create(:player, fotmob_id: 123) }
 
       it 'stores nothing' do
-        expect(player.reload.player_absence).to be_nil
+        expect(player.player_absences).to be_empty
       end
     end
 
@@ -377,7 +377,7 @@ RSpec.describe Scores::Injectors::FotmobMatch do
       let(:round_name) { (match.tournament_round.number + 1).to_s }
 
       it 'stores nothing' do
-        expect(player.reload.player_absence).to be_nil
+        expect(player.player_absences).to be_empty
       end
     end
 
@@ -385,7 +385,7 @@ RSpec.describe Scores::Injectors::FotmobMatch do
       let(:run_mode) { :live }
 
       it 'stores nothing' do
-        expect(player.reload.player_absence).to be_nil
+        expect(player.player_absences).to be_empty
       end
     end
 
@@ -393,7 +393,7 @@ RSpec.describe Scores::Injectors::FotmobMatch do
       let(:run_mode) { :final }
 
       it 'stores nothing' do
-        expect(player.reload.player_absence).to be_nil
+        expect(player.player_absences).to be_empty
       end
     end
   end

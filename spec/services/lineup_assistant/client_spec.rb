@@ -114,11 +114,20 @@ RSpec.describe LineupAssistant::Client do
     end
   end
 
-  it 'fails on an API error without exposing the key', :aggregate_failures do
-    stub_request(:post, endpoint)
-      .to_return(status: 401, headers: { 'Content-Type' => 'application/json' },
-                 body: { type: 'error', error: { type: 'authentication_error', message: "bad key #{key}" } }.to_json)
+  context 'when an API error repeats the key' do
+    before do
+      stub_request(:post, endpoint)
+        .to_return(status: 401, headers: { 'Content-Type' => 'application/json' },
+                   body: { type: 'error', error: { type: 'authentication_error', message: "bad key #{key}" } }.to_json)
+    end
 
-    expect { reply }.to raise_error(described_class::Error) { |error| expect(error.message).not_to include(key) }
+    it 'fails without exposing it', :aggregate_failures do
+      expect { reply }.to raise_error(described_class::Error) { |error| expect(error.message).not_to include(key) }
+    end
+
+    # Rollbar reports the causes of an error as well
+    it 'does not expose it in the cause', :aggregate_failures do
+      expect { reply }.to raise_error(described_class::Error) { |error| expect(error.cause.inspect).not_to include(key) }
+    end
   end
 end

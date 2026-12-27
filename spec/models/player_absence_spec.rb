@@ -3,9 +3,17 @@ RSpec.describe PlayerAbsence do
 
   describe 'Associations' do
     it { is_expected.to belong_to(:player) }
+    it { is_expected.to belong_to(:tournament) }
 
-    it 'is the one absence of its player' do
-      expect(player_absence.player.player_absence).to eq(player_absence)
+    it 'is one of its player per tournament' do
+      expect { create(:player_absence, player: player_absence.player) }.to raise_error(ActiveRecord::RecordNotUnique)
+    end
+
+    it 'goes away with the tournament' do
+      absence = create(:player_absence, tournament: create(:tournament))
+      absence.tournament.destroy
+
+      expect(described_class.exists?(absence.id)).to be(false)
     end
 
     it 'goes away with the player' do

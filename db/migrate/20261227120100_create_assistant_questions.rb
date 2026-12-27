@@ -18,7 +18,7 @@ class CreateAssistantQuestions < ActiveRecord::Migration[8.1]
 
       t.timestamps
 
-      t.index %i[team_id tour_id created_at]
+      t.index %i[team_id tour_id created_at], name: 'index_assistant_questions_on_team_tour_created_at'
     end
   end
 end

@@ -64,7 +64,7 @@ class TeamsController < ApplicationController
     ActiveRecord::Associations::Preloader.new(records: team.league_lineups.to_a, associations: :tour).call
     return unless assistant_available?
 
-    ActiveRecord::Associations::Preloader.new(records: team.players.to_a, associations: :player_absence).call
+    ActiveRecord::Associations::Preloader.new(records: team.players.to_a, associations: :player_absences).call
   end
 
   def team_of_user?

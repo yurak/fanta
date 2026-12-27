@@ -2,8 +2,9 @@ module LineupAssistant
   class LineupVerifier
     delegate :empty?, to: :items
 
-    def initialize(team, payload)
+    def initialize(team, tour, payload)
       @team = team
+      @tour = tour
       @formation = payload['formation']
       @items = payload['lineup']
     end
@@ -23,7 +24,7 @@ module LineupAssistant
 
     private
 
-    attr_reader :team, :formation, :items
+    attr_reader :team, :tour, :formation, :items
 
     def team_module
       return @team_module if defined?(@team_module)
@@ -36,7 +37,7 @@ module LineupAssistant
     end
 
     def players
-      @players ||= team.players.includes(:positions, :player_absence).index_by(&:id)
+      @players ||= team.players.includes(:positions, :player_absences).index_by(&:id)
     end
 
     def slot_errors
@@ -58,7 +59,7 @@ module LineupAssistant
       id = item['player_id']
       player = players[id]
       return "Player #{id} is not in the squad" unless player
-      return "Player #{id} is unavailable" if player.player_absence&.current?
+      return "Player #{id} is unavailable" if player.current_absence(tour.tournament_round.tournament_id)
 
       slot = slots[item['slot']]
       "Player #{id} cannot play in slot #{slot.number}" if slot && !slot.positions_with_malus.intersect?(player.position_names)

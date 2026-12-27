@@ -53,7 +53,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_120100) do
     t.integer "output_tokens", default: 0, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.index ["team_id", "tour_id", "created_at"], name: "idx_on_team_id_tour_id_created_at"
+    t.index ["team_id", "tour_id", "created_at"], name: "index_assistant_questions_on_team_tour_created_at"
     t.index ["tour_id"], name: "index_assistant_questions_on_tour_id"
     t.index ["user_id"], name: "index_assistant_questions_on_user_id"
   end
@@ -345,11 +345,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_120100) do
 
   create_table "player_absences", force: :cascade do |t|
     t.bigint "player_id", null: false
+    t.bigint "tournament_id", null: false
     t.integer "kind", default: 0, null: false
     t.string "expected_return", default: "", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.index ["player_id"], name: "index_player_absences_on_player_id", unique: true
+    t.index ["player_id", "tournament_id"], name: "index_player_absences_on_player_id_and_tournament_id", unique: true
+    t.index ["tournament_id"], name: "index_player_absences_on_tournament_id"
   end
 
   create_table "player_bids", force: :cascade do |t|
@@ -625,6 +627,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_120100) do
     t.integer "status", default: 0, null: false
     t.integer "live_minute"
     t.text "incidents_data"
+    t.datetime "absences_checked_at"
     t.index ["guest_club_id"], name: "index_tournament_matches_on_guest_club_id"
     t.index ["host_club_id"], name: "index_tournament_matches_on_host_club_id"
     t.index ["tournament_round_id"], name: "index_tournament_matches_on_tournament_round_id"
@@ -848,6 +851,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_120100) do
   add_foreign_key "national_teams", "tournaments"
   add_foreign_key "notifications", "teams"
   add_foreign_key "player_absences", "players"
+  add_foreign_key "player_absences", "tournaments"
   add_foreign_key "player_bids", "auction_bids"
   add_foreign_key "player_bids", "players"
   add_foreign_key "player_requests", "players"

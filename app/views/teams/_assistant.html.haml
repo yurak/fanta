@@ -1,17 +1,18 @@
 - tour = team.assistant_tour
-- checked_at = tour.tournament_round.schedule_refreshed_at
-- absentees = assistant_absentees(team)
+- checked_at = team.absences_checked_at(tour)
+- absentees = assistant_absentees(team, tour)
 - questions = team.assistant_questions.where(tour: tour).recent.to_a
 - players = assistant_lineup_players(questions)
 .assistant-tour= t('teams.assistant.tour', number: tour.number)
 .assistant-absentees
   .assistant-subtitle= t('teams.assistant.absentees')
-  - absentees.each do |player|
+  - absentees.each do |player, absence|
     .assistant-absentee
       = link_to player.full_name, player_path(player)
-      .assistant-absence{ class: "assistant-absence-#{player.player_absence.kind}" }
-        = t("teams.assistant.absence.#{player.player_absence.kind}")
-      .assistant-absence-return= player.player_absence.expected_return
+      .assistant-absence{ class: "assistant-absence-#{absence.kind}" }
+        = t("teams.assistant.absence.#{absence.kind}")
+      - if absence.expected_return.present?
+        .assistant-absence-return= absence.expected_return
   .assistant-availability
     - if checked_at.nil?
       .assistant-note.assistant-note-warning= t('teams.assistant.not_checked')
@@ -22,7 +23,7 @@
 = form_with url: team_assistant_questions_path(team), scope: :assistant_question, local: true, class: 'assistant-form' do |form|
   - if flash[:alert]
     .assistant-note.assistant-note-failed= flash[:alert]
-  = form.text_area :question, rows: 3, minlength: 3, maxlength: 500, required: true,
+  = form.text_area :question, value: flash[:assistant_question], rows: 3, minlength: 3, maxlength: 500, required: true,
     placeholder: t('teams.assistant.placeholder'), 'aria-label': t('teams.assistant.placeholder'), class: 'assistant-input'
   .assistant-form-footer
     .assistant-disclaimer= t('teams.assistant.disclaimer')

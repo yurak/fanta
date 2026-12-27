@@ -25,10 +25,16 @@ RSpec.describe PlayerAbsences::Syncer do
 
     it { is_expected.to be(true) }
 
+    it 'marks the match as checked' do
+      sync
+
+      expect(match.reload.absences_checked_at).to be_within(1.minute).of(Time.current)
+    end
+
     it 'stores the injury with the expected return' do
       sync
 
-      expect(player.reload.player_absence).to have_attributes(kind: 'injury', expected_return: 'Late March 2027')
+      expect(player.player_absences.sole).to have_attributes(kind: 'injury', expected_return: 'Late March 2027')
     end
   end
 
@@ -39,7 +45,38 @@ RSpec.describe PlayerAbsences::Syncer do
       player
       sync
 
-      expect(player.reload.player_absence).to have_attributes(kind: 'suspension', expected_return: 'Late December 2026')
+      expect(player.player_absences.sole).to have_attributes(kind: 'suspension', expected_return: 'Late December 2026')
+    end
+  end
+
+  context 'with a suspension without a return date' do
+    let(:lineup) do
+      lineup_with(home: [{ 'id' => 123, 'unavailability' => { 'type' => 'suspension', 'expectedReturn' => nil } }])
+    end
+
+    it 'stores a blank expected return' do
+      player
+      sync
+
+      expect(player.player_absences.sole).to have_attributes(kind: 'suspension', expected_return: '')
+    end
+  end
+
+  # FotMob lists suspensions per competition
+  context 'when the player is suspended in another tournament' do
+    let!(:elsewhere) { create(:player_absence, player: player, tournament: create(:tournament), kind: :suspension) }
+
+    it 'keeps that suspension when this page lists nobody' do
+      described_class.call(match, lineup_with)
+
+      expect(PlayerAbsence.all).to contain_exactly(elsewhere)
+    end
+
+    it 'stores the absence of this tournament next to it' do
+      sync
+
+      expect(player.player_absences.pluck(:tournament_id, :kind))
+        .to contain_exactly([elsewhere.tournament_id, 'suspension'], [match.tournament_round.tournament_id, 'injury'])
     end
   end
 
@@ -50,7 +87,7 @@ RSpec.describe PlayerAbsences::Syncer do
       player
       sync
 
-      expect(player.reload.player_absence).to have_attributes(kind: 'other', expected_return: '')
+      expect(player.player_absences.sole).to have_attributes(kind: 'other', expected_return: '')
     end
   end
 
@@ -123,6 +160,12 @@ RSpec.describe PlayerAbsences::Syncer do
 
           expect(PlayerAbsence.all).to contain_exactly(absence)
         end
+
+        it 'does not count the match as checked' do
+          sync
+
+          expect(match.reload.absences_checked_at).to be_nil
+        end
       end
     end
   end
@@ -147,7 +190,7 @@ RSpec.describe PlayerAbsences::Syncer do
       player
       sync
 
-      expect(player.reload.player_absence).to be_present
+      expect(player.player_absences).to be_present
     end
   end
 
