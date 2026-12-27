@@ -1,12 +1,18 @@
 module LeaguesHelper
-  def league_link(league)
+  def league_link(league, league_ids_with_results = nil)
     if league.active_tour
       tour_path(league.active_tour)
-    elsif league.results.any?
+    elsif league_results?(league, league_ids_with_results)
       league_results_path(league)
     else
       league_path(league)
     end
+  end
+
+  def league_results?(league, league_ids_with_results = nil)
+    return league.results.any? if league_ids_with_results.nil?
+
+    league_ids_with_results.include?(league.id)
   end
 
   def league_round_tour(league)
