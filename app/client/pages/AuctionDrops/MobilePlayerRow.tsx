@@ -25,7 +25,7 @@ const MobilePlayerRow = ({ player, atLimit, onToggle }: IProps) => {
       <div className={styles.mobileInfo}>
         <div className={styles.mobileTop}>
           <a className={styles.mobileName} href={`/players/${player.id}`}>
-            <span className={styles.mobileNameText}>{player.first_name} {player.name}</span>
+            <span className={styles.mobileNameText}>{player.name} {player.first_name}</span>
           </a>
           <span className={styles.mobilePrice}>{price}</span>
         </div>

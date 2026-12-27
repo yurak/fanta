@@ -49,7 +49,7 @@ const RoundPlayerItem = ({
       <div className={styles.info}>
         <div className={styles.top}>
           <div className={styles.name}>
-            {first_name} {name}
+            {name} {first_name}
           </div>
           <div className={styles.score}>
             {Number(base_score) > 0 && <span>{formatNumber(Number(base_score), scoreFormat)}</span>}

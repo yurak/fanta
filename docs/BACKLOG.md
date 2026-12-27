@@ -197,6 +197,18 @@ lower-risk early wins; the write-critical/real-time ones (lineup, auction) booke
 
 ## No detailed plan yet
 
+- **Take the queries out of `DivisionLevelSerializer`** — it is the ONLY serializer in the repo that
+  queries, and the query sits where it cannot be batched: `Api::DivisionsController#index` builds one
+  serializer per division level, so each runs its own `SELECT … FROM leagues` plus its own preloads.
+  Measured 2026-12-27 on tournament 2, six levels: **61 queries, six of them the same leagues load**.
+  The project already does this correctly elsewhere — `Divisions::ExchangeCalculator` loads every
+  league of a (tournament, season) once and `group_by(&:division_level)`. Split it the same way: the
+  filter fragment becomes a `League.by_division_level` scope, beside the `by_season` / `by_tournament`
+  it already has; the assembly (which leagues, grouped by level, with `ordered_results: :team`
+  preloaded) moves to `app/services/divisions/`; the controller hands each serializer its own slice
+  through `instance_options`, leaving the serializer pure like the other twenty. Not urgent — the
+  N+1 predates the 2026-12-27 `league_link` fix and that fix is green on its own.
+
 - **ТаТоТаке leagues: their own slug and a place on the divisions page** — `tournaments.slug_suffix` is
   per *tournament*, so every league inside Ukraine (15) now mints `_ua`, including the ТаТоТаке ones
   that historically used `_uat` (115 teams carry it; those stay, but the series stops growing). Two
