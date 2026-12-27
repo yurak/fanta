@@ -11,7 +11,7 @@ module LineupAssistant
       - Prefer players who actually play: look at their minutes.
       - Each slot's "allowed_positions" maps a position to the malus that is subtracted from the score of a player of
         that position in that slot (0 means none). A player with several positions takes the smallest.
-      - If "availability_checked_at" is null, warn that availability was never checked.
+      - If "availability_checked_at" is null, some or all matches were not checked: warn that absences may be missing.
       - Fill "lineup" and "formation" only when the question calls for a full lineup. Otherwise return an empty array
         and an empty string.
       - A lineup uses one of the listed formations, fills each of its slots exactly once with a different player of the

@@ -1367,7 +1367,7 @@ en:
       tour: "Advice for round #%{number}"
       absentees: "Unavailable players"
       all_available: "All players of the team are available"
-      not_checked: "Injury data has not been updated yet"
+      not_checked: "Injury data may be incomplete"
       checked_at: "Checked %{time}"
       absence:
         injury: "Injury"

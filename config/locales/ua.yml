@@ -1390,7 +1390,7 @@ ua:
       tour: "Поради на тур №%{number}"
       absentees: "Недоступні гравці"
       all_available: "Усі гравці команди доступні"
-      not_checked: "Дані про травми ще не оновлювалися"
+      not_checked: "Дані про травми можуть бути неповними"
       checked_at: "Перевірено %{time}"
       absence:
         injury: "Травма"
