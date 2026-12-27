@@ -96,6 +96,8 @@ Rails.application.routes.draw do
   telegram_webhook Telegram::WebhookController
   # telegram_webhook Telegram::WebhookController, :mantra_prod
 
+  match 'mcp', to: 'mcp#handle', via: %i[get post delete]
+
   resources :articles
 
   resources :auction_rounds, only: [:show] do

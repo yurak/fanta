@@ -38,6 +38,19 @@ class User < ApplicationRecord
 
   before_create :generate_unsubscribe_token
 
+  def self.for_mcp_token(token)
+    return if token.blank?
+
+    find_by(mcp_token_digest: Digest::SHA256.hexdigest(token))
+  end
+
+  def regenerate_mcp_token!
+    token = SecureRandom.hex(32)
+    self.mcp_token_digest = Digest::SHA256.hexdigest(token)
+    save!(validate: false)
+    token
+  end
+
   def generate_unsubscribe_token
     self.unsubscribe_token ||= SecureRandom.hex(16)
   end
