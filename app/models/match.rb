@@ -21,7 +21,7 @@ class Match < ApplicationRecord
   end
 
   def host_score
-    host_lineup&.total_score
+    host_lineup&.total_score.to_f
   end
 
   def autobot(preview: true)
@@ -29,7 +29,7 @@ class Match < ApplicationRecord
   end
 
   def guest_score
-    guest_lineup&.total_score
+    guest_lineup&.total_score.to_f
   end
 
   def host_goals

@@ -28,13 +28,13 @@
               .next-round-team
                 .next-round-team-param= image_tag(user_team_by_league(current_user, league).next_match.host.logo_path)
                 .next-round-team-param.next-round-name= user_team_by_league(current_user, league).next_match.host.human_name
-                .next-round-team-param.next-round-score= user_team_by_league(current_user, league).next_match.host_lineup&.total_score || 0.0
-                .next-round-team-param.next-round-goals= user_team_by_league(current_user, league).next_match.host_lineup&.goals || 0
+                .next-round-team-param.next-round-score= user_team_by_league(current_user, league).next_match.host_score
+                .next-round-team-param.next-round-goals= user_team_by_league(current_user, league).next_match.host_goals
               .next-round-team
                 .next-round-team-param= image_tag(user_team_by_league(current_user, league).next_match.guest.logo_path)
                 .next-round-team-param.next-round-name= user_team_by_league(current_user, league).next_match.guest.human_name
-                .next-round-team-param.next-round-score= user_team_by_league(current_user, league).next_match.guest_lineup&.total_score || 0.0
-                .next-round-team-param.next-round-goals= user_team_by_league(current_user, league).next_match.guest_lineup&.goals || 0
+                .next-round-team-param.next-round-score= user_team_by_league(current_user, league).next_match.guest_score
+                .next-round-team-param.next-round-goals= user_team_by_league(current_user, league).next_match.guest_goals
           - else
             .next-round-title
               .next-round-text= t('header.next')

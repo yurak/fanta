@@ -65,16 +65,16 @@
         .round-match-scores-count
           = match.host_lineup&.mp_with_score
         .round-match-total-score
-          = match.host_lineup&.total_score
+          = match.host_score
       .round-match-result
         = link_to match_path(match) do
           .round-match-host-goals
-            = match.host_lineup&.goals
+            = match.host_goals
           .round-match-guest-goals
-            = match.guest_lineup&.goals
+            = match.guest_goals
       .round-match-score.round-match-guest-score
         .round-match-total-score
-          = match.guest_lineup&.total_score
+          = match.guest_score
         .round-match-scores-count
           = match.guest_lineup&.mp_with_score
       .round-match-team.round-match-guest
@@ -96,14 +96,14 @@
         = link_to match_path(match) do
           .round-match-goals
             .round-match-host-goals
-              = match.host_lineup&.goals
+              = match.host_goals
             .round-match-guest-goals
-              = match.guest_lineup&.goals
+              = match.guest_goals
         .round-match-total-score
           .round-match-host-total-score
-            = match.host_lineup.total_score
+            = match.host_score
           .round-match-guest-total-score
-            = match.guest_lineup.total_score
+            = match.guest_score
       .round-match-team.round-match-guest
         = link_to team_path(match.guest) do
           .results-team-logo

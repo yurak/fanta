@@ -117,10 +117,10 @@
           .next-round
             .next-round-param= image_tag(next_match.host.logo_path)
             .next-round-name= next_match.host.code
-            .next-round-param= next_match.host_lineup&.total_score || 0.0
-            .next-round-goals= next_match.host_lineup&.goals || 0
-            .next-round-goals= next_match.guest_lineup&.goals || 0
-            .next-round-param= next_match.guest_lineup&.total_score || 0.0
+            .next-round-param= next_match.host_score
+            .next-round-goals= next_match.host_goals
+            .next-round-goals= next_match.guest_goals
+            .next-round-param= next_match.guest_score
             .next-round-name= next_match.guest.code
             .next-round-param= image_tag(next_match.guest.logo_path)
         - elsif active_tour&.unlocked?

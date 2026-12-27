@@ -22,15 +22,15 @@
       - else
         = link_to match_path(match), class: 'match-link' do
           .round-match-score.round-match-host-score
-            = match.host_lineup&.total_score
+            = match.host_score
           .round-match-result
             .round-match-host-goals
-              = match.host_lineup&.goals
+              = match.host_goals
             .round-match-line
             .round-match-guest-goals
-              = match.guest_lineup&.goals
+              = match.guest_goals
           .round-match-score.round-match-guest-score
-            = match.guest_lineup&.total_score
+            = match.guest_score
     .round-match-team.round-match-guest
       = link_to team_path(match.guest) do
         .results-team-name
