@@ -8,8 +8,8 @@ RSpec.describe LineupAssistant::Answerer do
   let(:payloads) { [valid] }
 
   before do
-    allow(LineupAssistant::Client).to receive(:call) do |system:, prompt:|
-      calls << { system: system, prompt: prompt }
+    allow(LineupAssistant::Client).to receive(:call) do |question:, system:, prompt:|
+      calls << { question: question, system: system, prompt: prompt }
       LineupAssistant::Client::Reply.new(payload: payloads.fetch(calls.size - 1), model: 'claude-opus-5-6',
                                          input_tokens: 100, output_tokens: 10)
     end
@@ -54,6 +54,12 @@ RSpec.describe LineupAssistant::Answerer do
       expect(calls.first[:system])
         .to include("in the language of the question. Only when that language is unclear, write them in #{language}.")
     end
+  end
+
+  it 'has the call logged under the question' do
+    answer
+
+    expect(calls.pluck(:question)).to eq([question])
   end
 
   it 'explains the malus numbers' do

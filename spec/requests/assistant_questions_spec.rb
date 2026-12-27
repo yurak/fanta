@@ -100,6 +100,18 @@ RSpec.describe 'AssistantQuestions' do
         expect(response).to redirect_to(team_path(team, anchor: 'assistant'))
       end
 
+      it 'opens the question when asked from the log' do
+        post team_assistant_questions_path(team), params: { assistant_question: { question: text }, back_to: 'log' }
+
+        expect(response).to redirect_to(team_assistant_question_path(team, AssistantQuestion.last))
+      end
+
+      it 'returns to the log when refused there' do
+        post team_assistant_questions_path(team), params: { assistant_question: { question: 'a' }, back_to: 'log' }
+
+        expect(response).to redirect_to(team_assistant_questions_path(team))
+      end
+
       it 'asks about the next tour while the current one is being played' do
         tour.locked!
         upcoming = create(:tour, league: team.league)
@@ -160,7 +172,7 @@ RSpec.describe 'AssistantQuestions' do
     end
   end
 
-  describe 'GET #show' do
+  describe 'GET #fragment' do
     let(:question) { create(:assistant_question, team: team, tour: tour, **attributes) }
     let(:attributes) { {} }
 
@@ -174,7 +186,7 @@ RSpec.describe 'AssistantQuestions' do
 
     context 'when logged out' do
       it 'asks to sign in' do
-        get team_assistant_question_path(team, question)
+        get fragment_team_assistant_question_path(team, question)
 
         expect(response).to redirect_to('/users/sign_in')
       end
@@ -183,7 +195,7 @@ RSpec.describe 'AssistantQuestions' do
     context 'when the team belongs to somebody else' do
       it 'returns to the team page' do
         sign_in create(:admin)
-        get team_assistant_question_path(team, question)
+        get fragment_team_assistant_question_path(team, question)
 
         expect(response).to redirect_to(team_path(team))
       end
@@ -193,7 +205,7 @@ RSpec.describe 'AssistantQuestions' do
       it 'is not found' do
         sign_in admin
         foreign = create(:assistant_question)
-        get team_assistant_question_path(team, foreign)
+        get fragment_team_assistant_question_path(team, foreign)
 
         expect(response).to have_http_status(:not_found)
       end
@@ -202,7 +214,7 @@ RSpec.describe 'AssistantQuestions' do
     context 'with an admin on his own team' do
       before do
         sign_in admin
-        get team_assistant_question_path(team, question)
+        get fragment_team_assistant_question_path(team, question)
       end
 
       it 'renders the fragment alone' do
@@ -211,7 +223,7 @@ RSpec.describe 'AssistantQuestions' do
 
       it 'keeps polling a pending question' do
         expect(page.at_css('.assistant-question')['data-poll-url'])
-          .to eq(team_assistant_question_path(team, question))
+          .to eq(fragment_team_assistant_question_path(team, question))
       end
 
       it 'says a pending question is being answered' do
@@ -288,6 +300,111 @@ RSpec.describe 'AssistantQuestions' do
         it 'shows it as text' do
           expect(page.text).to include('<script>ask()</script>', '<script>answer()</script>', '<script>risk()</script>')
         end
+      end
+    end
+  end
+
+  describe 'the log pages' do
+    let!(:question) { create(:assistant_question, team: team, tour: tour, status: :answered, reply: 'Start Doe') }
+    let(:paths) { [team_assistant_questions_path(team), team_assistant_question_path(team, question)] }
+
+    def page
+      response.parsed_body
+    end
+
+    def row
+      page.at_css("a.assistant-log-row[href='#{paths.last}']")
+    end
+
+    it 'are closed to a guest' do
+      paths.each { |path| get path }
+
+      expect(response).to redirect_to('/users/sign_in')
+    end
+
+    it 'are closed to another admin', :aggregate_failures do
+      sign_in create(:admin)
+
+      paths.each do |path|
+        get path
+        expect(response).to redirect_to(team_path(team))
+      end
+    end
+
+    context 'with an admin on his own team' do
+      before do
+        create(:assistant_call, assistant_question: question, cost: 0.1, input_tokens: 1000, duration_ms: 1500)
+        create(:assistant_call, assistant_question: question, cost: 0.02, input_tokens: 500, duration_ms: 500,
+                                prompt: "<context>\n{\"a\":1}\n</context>", response: '<b>raw</b>')
+        create(:assistant_call, cost: 5)
+        sign_in admin
+      end
+
+      it 'lists a question with the totals of its calls', :aggregate_failures do
+        get paths.first
+
+        expect(row.at_css('.assistant-log-cost').text.strip).to eq('$0.1200')
+        expect(row.at_css('.assistant-log-tokens').text.strip).to eq('1500 / 20')
+        expect(row.at_css('.assistant-log-duration').text.strip).to eq('2.0 s')
+      end
+
+      it 'sums up what was spent on this team and on all teams of the user', :aggregate_failures do
+        other = create(:assistant_question, team: create(:team, user: admin))
+        create(:assistant_call, assistant_question: other, cost: 1)
+        get paths.first
+
+        expect(page.css('.assistant-log-sum').map(&:text)).to eq(['$0.1200', '$1.1200'])
+        expect(page.at_css('.assistant-log-total').text).to include('Calls: 2', 'Calls: 3')
+      end
+
+      it 'lists a question without calls' do
+        question.assistant_calls.destroy_all
+        get paths.first
+
+        expect(row.at_css('.assistant-log-cost').text.strip).to eq('—')
+      end
+
+      it 'loads the absences of the whole squad at once' do
+        create_list(:player_team, 2, team: team)
+        queries = []
+        callback = ->(*, payload) { queries << payload[:sql] if payload[:sql].include?('FROM "player_absences"') }
+        ActiveSupport::Notifications.subscribed(callback, 'sql.active_record') { get paths.first }
+
+        expect(queries.size).to eq(1)
+      end
+
+      it 'opens without any questions' do
+        question.destroy!
+        get paths.first
+
+        expect(page.text).to include('No calls yet')
+      end
+
+      it 'shows every call of a question', :aggregate_failures do
+        get paths.last
+
+        expect(page.css('.assistant-call').size).to eq(2)
+        expect(page.css('.assistant-call').last.text).to include('$0.0200', '0.5 s', '<b>raw</b>', "{\n  \"a\": 1\n}")
+        expect(page.at_css('.assistant-reply').text).to eq('Start Doe')
+      end
+
+      it 'names the error of a failed question' do
+        question.update!(status: :failed, error: 'Anthropic timed out')
+        get paths.last
+
+        expect(page.text).to include('Anthropic timed out')
+      end
+
+      it 'does not find a question of another team' do
+        get team_assistant_question_path(team, create(:assistant_question))
+
+        expect(response).to have_http_status(:not_found)
+      end
+
+      it 'is linked from the menu' do
+        get team_path(team)
+
+        expect(page.at_css(".league-links a[href='#{paths.first}']")).to be_present
       end
     end
   end

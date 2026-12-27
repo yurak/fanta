@@ -1,0 +1,13 @@
+.assistant-call
+  .assistant-subtitle= t('teams.assistant.log.call', number: number)
+  %dl.assistant-call-facts
+    - { cost: assistant_cost(call.cost), duration: assistant_duration(call.duration_ms), model: call.model,
+        input_tokens: call.input_tokens, output_tokens: call.output_tokens, stop_reason: call.stop_reason,
+        message_id: call.message_id, error: call.error }.compact_blank.each do |name, value|
+      %dt= t("teams.assistant.log.#{name}")
+      %dd= value
+  - { response: call.response && assistant_json(call.response), prompt: assistant_prompt(call.prompt),
+      system: call.system }.compact_blank.each do |name, text|
+    %details.assistant-call-text
+      %summary= t("teams.assistant.log.#{name}")
+      ~ content_tag(:pre, text)

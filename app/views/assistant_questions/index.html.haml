@@ -1,0 +1,39 @@
+.page-block
+  .web-header= render 'layouts/left_nav', league: team.league
+  .web-header= render 'layouts/right_nav', league: team.league
+  .mob-header= render 'layouts/mob_header', league: team.league, title: team.human_name
+
+  .page-info.team-show
+    .team-section.assistant-page
+      .team-lists
+        .team-assistant
+          = link_to "← #{t('teams.assistant.log.back')}", team_path(team), class: 'assistant-log-link'
+          = render 'teams/assistant_form', team: team, back_to: 'log'
+          .assistant-tour= t('teams.assistant.log.list')
+          - if @questions.empty?
+            .assistant-note.assistant-note-pending= t('teams.assistant.log.empty')
+          - else
+            .assistant-log-total
+              - { team_total: @team_calls, user_total: @user_calls }.each do |name, calls|
+                .assistant-log-spent
+                  .assistant-disclaimer= t("teams.assistant.log.#{name}")
+                  .assistant-log-sum= assistant_cost(calls.sum(:cost))
+                  .assistant-disclaimer= t('teams.assistant.log.calls', count: calls.count)
+            .assistant-disclaimer= t('teams.assistant.log.estimate')
+            .assistant-log-row.assistant-log-header
+              - %w[date question status tokens cost duration].each do |column|
+                %div{ class: "assistant-log-#{column}" }= t("teams.assistant.log.#{column}")
+            - @questions.each do |question|
+              = link_to team_assistant_question_path(team, question), class: 'assistant-log-row' do
+                .assistant-log-date= local_time(question.created_at, '%d.%m %H:%M')
+                .assistant-log-question
+                  = question.question.truncate(120)
+                  .assistant-disclaimer= t('teams.assistant.log.tour', number: question.tour.number)
+                .assistant-log-status
+                  = render 'status', question: question
+                .assistant-log-tokens= "#{question.calls_input_tokens || '—'} / #{question.calls_output_tokens || '—'}"
+                .assistant-log-cost= assistant_cost(question.calls_cost)
+                .assistant-log-duration= assistant_duration(question.calls_duration_ms)
+
+  .portrait-footer{ class: "portrait-footer-#{team.league.mantra?}" }
+    = render 'layouts/league_links', league: team.league

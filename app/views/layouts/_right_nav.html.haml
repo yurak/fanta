@@ -49,6 +49,12 @@
 
     .league-links
       = render 'layouts/league_links', league: league
+      - assistant_team = user_team_by_league(current_user, league)
+      - if assistant_team&.assistant_available_for?(current_user)
+        = link_to team_assistant_questions_path(assistant_team) do
+          .league-link{ class: "link-active-#{params[:controller] == 'assistant_questions'}" }
+            .league-link-icon= image_tag('icons/round/star.svg')
+            .league-link-text= t('header.assistant')
 
       - if params[:controller] == 'tours'
         .admin-actions

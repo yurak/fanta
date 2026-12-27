@@ -1,10 +1,10 @@
 require 'webmock/rspec'
 
 RSpec.describe LineupAssistant::Client do
-  subject(:reply) { described_class.call(system: 'Advise', prompt: 'Who plays?') }
+  subject(:reply) { described_class.call(question: question, system: 'Advise', prompt: 'Who plays?') }
 
+  let(:question) { create(:assistant_question) }
   let(:key) { 'sk-ant-test-secret' }
-  let(:endpoint) { %r{/v1/messages} }
   let(:payload) { { 'reply' => 'Doe', 'formation' => '', 'lineup' => [], 'risks' => [] } }
   let(:content) do
     [{ type: 'text', text: 'ignored' }, { type: 'text', text: payload.to_json }]
@@ -12,7 +12,7 @@ RSpec.describe LineupAssistant::Client do
   let(:stop_reason) { 'end_turn' }
   let(:body) do
     { id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-opus-5-6', content: content,
-      stop_reason: stop_reason, usage: { input_tokens: 120, output_tokens: 30 } }
+      stop_reason: stop_reason, usage: { input_tokens: 120, output_tokens: 30, iterations: nil } }
   end
   let(:credentials_key) { key }
 
@@ -25,6 +25,10 @@ RSpec.describe LineupAssistant::Client do
                                             headers: { 'Content-Type' => 'application/json' })
   end
 
+  def endpoint
+    %r{/v1/messages}
+  end
+
   def sent
     request = nil
     expect(a_request(:post, endpoint).with { |r| request = r }).to have_been_made
@@ -33,6 +37,23 @@ RSpec.describe LineupAssistant::Client do
 
   it 'returns the parsed last text block with the usage' do
     expect(reply).to have_attributes(payload: payload, model: 'claude-opus-5-6', input_tokens: 120, output_tokens: 30)
+  end
+
+  it 'logs the call with its cost' do
+    reply
+
+    expect(question.assistant_calls.sole).to have_attributes(
+      system: 'Advise', prompt: 'Who plays?', response: payload.to_json, message_id: 'msg_1', error: nil,
+      stop_reason: 'end_turn', input_tokens: 120, output_tokens: 30, cost: BigDecimal('0.00108')
+    )
+  end
+
+  it 'answers even when the call cannot be logged', :aggregate_failures do
+    allow(Rollbar).to receive(:error)
+    allow(question.assistant_calls).to receive(:create!).and_raise(ActiveRecord::ConnectionNotEstablished)
+
+    expect(reply.payload).to eq(payload)
+    expect(Rollbar).to have_received(:error)
   end
 
   it 'sends the prompt to the model with a refusal fallback', :aggregate_failures do
@@ -95,6 +116,12 @@ RSpec.describe LineupAssistant::Client do
       it 'fails' do
         expect { reply }.to raise_error(described_class::Error, /#{reason}/)
       end
+
+      it 'logs what was paid for nothing', :aggregate_failures do
+        expect { reply }.to raise_error(described_class::Error)
+        expect(question.assistant_calls.sole)
+          .to have_attributes(stop_reason: reason, error: /#{reason}/, cost: BigDecimal('0.00108'))
+      end
     end
   end
 
@@ -123,6 +150,12 @@ RSpec.describe LineupAssistant::Client do
 
     it 'fails without exposing it', :aggregate_failures do
       expect { reply }.to raise_error(described_class::Error) { |error| expect(error.message).not_to include(key) }
+    end
+
+    it 'logs the failure without the key or a cost', :aggregate_failures do
+      expect { reply }.to raise_error(described_class::Error)
+      expect(question.assistant_calls.sole).to have_attributes(cost: nil, model: nil, error: /\[FILTERED\]/)
+      expect(question.assistant_calls.sole.error).not_to include(key)
     end
 
     # Rollbar reports the causes of an error as well

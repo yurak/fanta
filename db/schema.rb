@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_27_120100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_130000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -34,6 +34,24 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_120100) do
     t.integer "article_tag_id"
     t.string "internal_image_url"
     t.integer "status", default: 0, null: false
+  end
+
+  create_table "assistant_calls", force: :cascade do |t|
+    t.bigint "assistant_question_id", null: false
+    t.string "model"
+    t.string "message_id"
+    t.string "stop_reason"
+    t.string "error"
+    t.integer "input_tokens", default: 0, null: false
+    t.integer "output_tokens", default: 0, null: false
+    t.decimal "cost", precision: 10, scale: 6
+    t.integer "duration_ms", default: 0, null: false
+    t.text "system", null: false
+    t.text "prompt", null: false
+    t.text "response"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["assistant_question_id"], name: "index_assistant_calls_on_assistant_question_id"
   end
 
   create_table "assistant_questions", force: :cascade do |t|
@@ -827,6 +845,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_120100) do
     t.index ["user_id"], name: "index_wishlists_on_user_id"
   end
 
+  add_foreign_key "assistant_calls", "assistant_questions"
   add_foreign_key "assistant_questions", "teams"
   add_foreign_key "assistant_questions", "tours"
   add_foreign_key "assistant_questions", "users"

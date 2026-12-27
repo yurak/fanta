@@ -61,7 +61,7 @@ module LineupAssistant
     end
 
     def ask(prompt)
-      reply = Client.call(system: Prompt.system(question.user.locale), prompt: prompt)
+      reply = Client.call(question: question, system: Prompt.system(question.user.locale), prompt: prompt)
       replies << reply
 
       [reply, LineupVerifier.new(team, tour, reply.payload)]

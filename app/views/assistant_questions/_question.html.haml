@@ -1,6 +1,6 @@
 - players = local_assigns.fetch(:players) { assistant_lineup_players([question]) }
 - waiting = question.pending? && !question.stale?
-.assistant-question{ data: { poll_url: (team_assistant_question_path(question.team_id, question) if waiting) } }
+.assistant-question{ data: { poll_url: (fragment_team_assistant_question_path(question.team_id, question) if waiting) } }
   .assistant-question-text= question.question
   - if waiting
     .assistant-note.assistant-note-pending= t('teams.assistant.pending')

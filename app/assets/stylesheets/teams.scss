@@ -78,6 +78,11 @@
     width: calc(100% - 48px);
     max-width: 1232px;
 
+    &.assistant-page {
+      display: block;
+      max-width: 960px;
+    }
+
     .team-data {
       margin-top: 56px;
       border: 1px solid #E5E6E4;
@@ -761,6 +766,128 @@
         .assistant-risks ul {
           margin: 0;
           padding-left: 20px;
+        }
+
+        .assistant-log-link {
+          display: inline-block;
+          margin-bottom: 16px;
+          color: #261FFF;
+        }
+
+        .assistant-checked-at + .assistant-question {
+          margin-top: 16px;
+        }
+
+        .assistant-log-total {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          column-gap: 16px;
+          margin-bottom: 8px;
+        }
+
+        .assistant-log-spent {
+          padding: 16px;
+          border-radius: 8px;
+          background: #FFE9BF;
+        }
+
+        .assistant-log-sum {
+          font-family: 'Nunito ExtraBold';
+          font-size: 28px;
+          line-height: 36px;
+        }
+
+        .assistant-log-row {
+          display: grid;
+          grid-template-columns: 96px minmax(0, 1fr) 96px 120px 80px 72px;
+          align-items: center;
+          column-gap: 16px;
+          padding: 12px 8px;
+          border-bottom: 1px solid #E5E6E4;
+          font-family: 'Nunito Regular';
+          text-decoration: none;
+        }
+
+        a.assistant-log-row:hover {
+          background: #F4F4F4;
+        }
+
+        .assistant-log-header {
+          font-size: 14px;
+          color: #847577;
+        }
+
+        .assistant-log-tokens, .assistant-log-cost, .assistant-log-duration {
+          text-align: right;
+        }
+
+        a .assistant-log-question, a .assistant-log-cost {
+          font-family: 'Nunito ExtraBold';
+        }
+
+        .assistant-status {
+          font-family: 'Nunito Bold';
+          font-size: 13px;
+          line-height: 16px;
+          padding: 4px 12px;
+          border-radius: 20px;
+          background: #E2E3FF;
+          color: #1A15B3;
+        }
+
+        .assistant-status-answered {
+          background: #D4EDDA;
+          color: #155724;
+        }
+
+        .assistant-status-failed {
+          background: #F8D7DA;
+          color: #A30A1D;
+        }
+
+        .assistant-call {
+          padding: 16px;
+          margin-bottom: 16px;
+          border: 1px solid #E5E6E4;
+          border-radius: 8px;
+        }
+
+        .assistant-call-facts {
+          display: grid;
+          grid-template-columns: max-content minmax(0, 1fr);
+          gap: 4px 24px;
+          margin-bottom: 16px;
+
+          dt {
+            font-family: 'Nunito Regular';
+            font-weight: normal;
+            color: #847577;
+          }
+
+          dd {
+            margin: 0;
+          }
+        }
+
+        .assistant-call-text {
+          margin-bottom: 8px;
+
+          summary {
+            font-family: 'Nunito ExtraBold';
+            cursor: pointer;
+          }
+
+          pre {
+            max-height: 480px;
+            margin: 8px 0 0;
+            padding: 12px;
+            overflow: auto;
+            white-space: pre-wrap;
+            border-radius: 8px;
+            background: #F4F4F4;
+            font-size: 13px;
+            line-height: 18px;
+          }
         }
       }
     }
@@ -2077,6 +2204,61 @@
 
           .assistant-risks ul {
             padding-left: 44px;
+          }
+
+          .assistant-log-link {
+            margin-bottom: 32px;
+          }
+
+          .assistant-log-spent {
+            padding: 28px;
+            border-radius: 24px;
+          }
+
+          .assistant-log-sum {
+            font-size: 52px;
+            line-height: 68px;
+          }
+
+          // Six columns do not fit a phone: the question takes a line of its own.
+          .assistant-log-row {
+            grid-template-columns: repeat(3, auto);
+            gap: 12px 24px;
+            padding: 28px 8px;
+            border-bottom-width: 3px;
+          }
+
+          .assistant-log-header, .assistant-log-tokens {
+            display: none;
+          }
+
+          .assistant-log-question {
+            grid-column: 1 / -1;
+            grid-row: 1;
+          }
+
+          .assistant-log-status {
+            display: none;
+          }
+
+          .assistant-status {
+            font-size: 28px;
+            line-height: 36px;
+            padding: 8px 24px;
+            border-radius: 40px;
+          }
+
+          .assistant-call {
+            padding: 32px;
+            margin-bottom: 32px;
+            border-width: 3px;
+            border-radius: 24px;
+          }
+
+          .assistant-call-text pre {
+            max-height: 1200px;
+            font-size: 26px;
+            line-height: 36px;
           }
         }
       }
