@@ -582,6 +582,187 @@
       .transfer-status-outgoing {
         color: #DB0A23;
       }
+
+      // Five tabs instead of four; the first one, Overview, is hidden at this width.
+      .team-lists-tabs-wide {
+        grid-template-columns: 1fr 1fr 1fr 1fr;
+      }
+
+      .team-assistant {
+        font-family: 'Nunito Regular';
+        font-size: 16px;
+        line-height: 24px;
+        color: #181715;
+        overflow-wrap: anywhere;
+
+        a {
+          font-family: 'Nunito ExtraBold';
+          color: #181715;
+
+          &:hover {
+            color: #261FFF;
+          }
+
+          // The tab body drops the browser's ring in favour of one around the player card, and
+          // these links have no card.
+          &:focus-visible {
+            outline: 2px solid #261FFF;
+            outline-offset: 2px;
+          }
+        }
+
+        .assistant-tour {
+          font-family: 'Nunito ExtraBold';
+          font-size: 18px;
+          margin-bottom: 16px;
+        }
+
+        .assistant-subtitle {
+          font-family: 'Nunito ExtraBold';
+          margin-bottom: 8px;
+        }
+
+        .assistant-absentee {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 4px 12px;
+          padding: 8px 0;
+          border-bottom: 1px solid #E5E6E4;
+        }
+
+        .assistant-absence {
+          font-family: 'Nunito Bold';
+          font-size: 13px;
+          line-height: 16px;
+          padding: 4px 12px;
+          border-radius: 20px;
+          background: #E2E3FF;
+          color: #1A15B3;
+        }
+
+        .assistant-absence-injury {
+          background: #F8D7DA;
+          color: #A30A1D;
+        }
+
+        .assistant-absence-suspension {
+          background: #FFE0C2;
+          color: #8A4100;
+        }
+
+        .assistant-absence-return, .assistant-checked-at, .assistant-disclaimer {
+          font-size: 14px;
+          line-height: 20px;
+          color: #847577;
+        }
+
+        .assistant-availability {
+          margin-top: 8px;
+        }
+
+        .assistant-note {
+          font-family: 'Nunito SemiBold';
+          padding: 8px 12px;
+          margin-bottom: 8px;
+          border-radius: 8px;
+        }
+
+        .assistant-note-success {
+          background: #D4EDDA;
+          color: #155724;
+        }
+
+        .assistant-note-pending {
+          background: #E2E3FF;
+          color: #1A15B3;
+        }
+
+        .assistant-note-warning {
+          background: #FFF3CD;
+          color: #856404;
+        }
+
+        .assistant-note-failed {
+          background: #F8D7DA;
+          color: #A30A1D;
+        }
+
+        .assistant-form {
+          margin: 24px 0;
+        }
+
+        .assistant-input {
+          display: block;
+          width: 100%;
+          padding: 12px 16px;
+          border: 1px solid #E5E6E4;
+          border-radius: 8px;
+          resize: vertical;
+        }
+
+        .assistant-form-footer {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 16px;
+          margin-top: 8px;
+        }
+
+        .assistant-submit {
+          font-family: 'Nunito ExtraBold';
+          flex-shrink: 0;
+          padding: 8px 32px;
+          border: none;
+          border-radius: 8px;
+          background: #261FFF;
+          color: #FFFFFF;
+          cursor: pointer;
+
+          &:disabled {
+            opacity: 0.55;
+          }
+        }
+
+        .assistant-question {
+          padding: 16px;
+          margin-bottom: 16px;
+          border: 1px solid #E5E6E4;
+          border-radius: 8px;
+        }
+
+        .assistant-question-text, .assistant-reply {
+          margin-bottom: 12px;
+          white-space: pre-line;
+        }
+
+        .assistant-question-text {
+          font-family: 'Nunito ExtraBold';
+        }
+
+        .assistant-lineup {
+          margin-bottom: 16px;
+        }
+
+        .assistant-lineup-row {
+          display: grid;
+          grid-template-columns: 72px auto max-content;
+          align-items: center;
+          column-gap: 12px;
+          padding: 6px 0;
+          border-bottom: 1px solid #E5E6E4;
+        }
+
+        .assistant-lineup-malus {
+          font-family: 'Nunito ExtraBold';
+          color: #DB0A23;
+        }
+
+        .assistant-risks ul {
+          margin: 0;
+          padding-left: 20px;
+        }
+      }
     }
   }
 
@@ -1789,6 +1970,113 @@
           .team-transfers-auction-date {
             font-size: 28px;
             line-height: 44px;
+          }
+        }
+
+        // Five labels do not fit the row at the size four of them have.
+        .team-lists-tabs-wide {
+          font-size: 30px;
+          grid-template-columns: repeat(5, auto);
+        }
+
+        .team-assistant {
+          font-size: 34px;
+          line-height: 48px;
+
+          .assistant-tour {
+            font-size: 40px;
+            line-height: 56px;
+            margin-bottom: 32px;
+          }
+
+          .assistant-subtitle {
+            margin-bottom: 16px;
+          }
+
+          .assistant-absentee {
+            gap: 8px 24px;
+            padding: 20px 0;
+            border-bottom-width: 3px;
+          }
+
+          .assistant-absence {
+            font-size: 28px;
+            line-height: 36px;
+            padding: 8px 24px;
+            border-radius: 40px;
+          }
+
+          .assistant-absence-return, .assistant-checked-at, .assistant-disclaimer {
+            font-size: 28px;
+            line-height: 40px;
+          }
+
+          .assistant-availability {
+            margin-top: 16px;
+          }
+
+          .assistant-note {
+            padding: 20px 28px;
+            margin-bottom: 16px;
+            border-radius: 16px;
+          }
+
+          .assistant-form {
+            margin: 48px 0;
+          }
+
+          .assistant-input {
+            padding: 24px 32px;
+            border-width: 3px;
+            border-radius: 24px;
+          }
+
+          .assistant-form-footer {
+            gap: 32px;
+            margin-top: 20px;
+          }
+
+          .assistant-submit {
+            padding: 20px 56px;
+            border-radius: 16px;
+          }
+
+          .assistant-question {
+            padding: 32px;
+            margin-bottom: 32px;
+            border-width: 3px;
+            border-radius: 24px;
+          }
+
+          .assistant-question-text, .assistant-reply {
+            margin-bottom: 24px;
+          }
+
+          .assistant-lineup {
+            margin-bottom: 32px;
+          }
+
+          .assistant-lineup-row {
+            grid-template-columns: 160px auto max-content;
+            column-gap: 24px;
+            padding: 14px 0;
+            border-bottom-width: 3px;
+
+            .player-positions-block {
+              height: 48px;
+              border-radius: 10px;
+            }
+
+            .player-position {
+              height: 48px;
+              padding: 10px 12px;
+              font-size: 26px;
+              line-height: 28px;
+            }
+          }
+
+          .assistant-risks ul {
+            padding-left: 44px;
           }
         }
       }

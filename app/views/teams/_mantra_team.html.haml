@@ -11,11 +11,13 @@
   .team-data-web
     = render 'team_data_section', team: team
   .team-lists
-    .team-lists-tabs
+    .team-lists-tabs{ class: ('team-lists-tabs-wide' if assistant_available?) }
       #overview.team-lists-tab-item= t('teams.overview')
       #players.team-lists-tab-item.team-lists-tab-active= t('teams.players')
       #games.team-lists-tab-item= t('teams.games')
       #transfers.team-lists-tab-item= t('teams.transfers')
+      - if assistant_available?
+        #assistant.team-lists-tab-item= t('teams.assistant.tab')
     .team-lists-content
       .team-list.team-overview
         = render 'team_data_section', team: team
@@ -134,6 +136,9 @@
                   %img{ src: transfer.player.club.logo_path, onerror: "this.onerror=null;this.src='#{image_path('default_logo.png')}'" }
                   .team-player-param-item.team-player-link
                     = image_tag('icons/arrow_right.svg')
+      - if assistant_available?
+        .team-list.team-assistant
+          = render 'assistant', team: team
 
 :javascript
   $(document).ready(function() {
@@ -147,13 +152,42 @@
 
     // The season picker reloads the page, so the tab has to come back with it — otherwise the
     // choice lands on the Players tab and the transfers the user was reading are out of sight.
-    var known = ["overview", "players", "games", "transfers"];
+    var known = ["overview", "players", "games", "transfers", "assistant"];
     var fromHash = window.location.hash.replace("#", "");
 
-    openTab(known.indexOf(fromHash) >= 0 ? fromHash : "players");
+    // The assistant tab is not on every page, so a known name is not enough to open it.
+    openTab(known.indexOf(fromHash) >= 0 && document.getElementById(fromHash) ? fromHash : "players");
 
     $(".team-lists-tab-item").click(function(){
       openTab(this.id);
       history.replaceState(null, "", "#" + this.id);
+    });
+
+    // The next request is scheduled only after the previous one ends, whatever its outcome, so a
+    // failed one costs a tick and slow ones never pile up.
+    function pollQuestion(question) {
+      setTimeout(function() {
+        $.ajax({ url: question.attr("data-poll-url"), dataType: "html", timeout: 10000 })
+          .done(function(html) {
+            var updated = $($.parseHTML(html)).filter(".assistant-question");
+
+            // A lost session or a closed tour answers with a redirect, which jQuery follows and
+            // hands over as a whole page.
+            if (!updated.length) {
+              window.location.reload();
+              return;
+            }
+
+            question.replaceWith(updated);
+            question = updated;
+          })
+          .always(function() {
+            if (question.attr("data-poll-url")) pollQuestion(question);
+          });
+      }, 3000);
+    }
+
+    $(".assistant-question[data-poll-url]").each(function() {
+      pollQuestion($(this));
     });
   });

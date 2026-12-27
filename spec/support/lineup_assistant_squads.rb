@@ -1,4 +1,4 @@
-module LineupAssistantHelper
+module LineupAssistantSquads
   def squad_player(team, *positions, **attributes)
     player = create(:player, **attributes)
     positions.each { |name| create(:player_position, player: player, position: Position.find_by!(name: name)) }
@@ -22,5 +22,5 @@ module LineupAssistantHelper
 end
 
 RSpec.configure do |config|
-  config.include LineupAssistantHelper
+  config.include LineupAssistantSquads
 end

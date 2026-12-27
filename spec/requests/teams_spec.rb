@@ -82,6 +82,143 @@ RSpec.describe 'Teams' do
         expect(response).to be_successful
       end
     end
+
+    describe 'the assistant tab' do
+      let(:admin) { create(:admin, locale: :en, time_zone: 'Kyiv') }
+      let(:team) { create(:team, user: admin) }
+      let(:round) { create(:tournament_round, schedule_refreshed_at: Time.utc(2026, 12, 27, 9)) }
+      let(:tour) { create(:set_lineup_tour, league: team.league, number: 17, tournament_round: round) }
+      let(:page) { response.parsed_body }
+      let(:tab) { page.at_css('.team-assistant') }
+      let(:availability) { tab.at_css('.assistant-availability').text.squish }
+
+      before do
+        travel_to Time.utc(2026, 12, 27, 12)
+        tour
+      end
+
+      def copy(key, **)
+        I18n.t("teams.assistant.#{key}", locale: :en, **)
+      end
+
+      def absent_player(first_name, name, **attributes)
+        player = create(:player, first_name: first_name, name: name, tm_price: 1_000_000)
+        create(:player_team, team: team, player: player)
+        create(:player_absence, player: player, **attributes)
+        player
+      end
+
+      def ask(question, **)
+        create(:assistant_question, team: team, tour: tour, question: question, status: :answered, reply: 'Yes', **)
+      end
+
+      def open_page
+        sign_in admin
+        get team_path(team)
+      end
+
+      def queries_to(table, &)
+        queries = []
+        counter = ->(*, payload) { queries << payload[:sql] if payload[:sql].include?("FROM \"#{table}\"") }
+        ActiveSupport::Notifications.subscribed(counter, 'sql.active_record', &)
+        queries
+      end
+
+      it 'is there for an admin on his own team' do
+        open_page
+
+        expect(page.at_css('#assistant').text.strip).to eq(copy('tab'))
+      end
+
+      it 'names the tour the advice is for' do
+        open_page
+
+        expect(tab.text).to include(copy('tour', number: 17))
+      end
+
+      it 'is hidden from another admin' do
+        sign_in create(:admin)
+        get team_path(team)
+
+        expect(page.at_css('#assistant, .team-assistant')).to be_nil
+      end
+
+      it 'does not load absences where it is hidden' do
+        absent_player('Darwin', 'Nunez')
+        sign_in create(:user)
+
+        expect(queries_to('player_absences') { get team_path(team) }).to be_empty
+      end
+
+      context 'without a league' do
+        let(:team) { create(:team, user: admin, league: nil) }
+        let(:tour) { nil }
+
+        it 'is absent' do
+          open_page
+
+          expect(page.at_css('#assistant, .team-assistant')).to be_nil
+        end
+      end
+
+      it 'lists an absentee with the kind and the expected return' do
+        absent_player('Darwin', 'Nunez', kind: :suspension, expected_return: 'Early January 2027')
+        open_page
+
+        expect(tab.at_css('.assistant-absentee').text.squish)
+          .to eq("Darwin Nunez #{copy('absence.suspension')} Early January 2027")
+      end
+
+      it 'leaves outdated absences out' do
+        absent_player('Darwin', 'Nunez', updated_at: 4.days.ago)
+        open_page
+
+        expect(tab.at_css('.assistant-absentee')).to be_nil
+      end
+
+      it 'loads the absences of the whole squad at once' do
+        3.times { |i| absent_player('Darwin', "Nunez#{i}") }
+
+        expect(queries_to('player_absences') { open_page }.size).to eq(1)
+      end
+
+      it 'says everybody is available, and when that was checked' do
+        open_page
+
+        expect(availability).to eq("#{copy('all_available')} #{copy('checked_at', time: '27.12 11:00')}")
+      end
+
+      it 'does not promise availability before the first check' do
+        round.update!(schedule_refreshed_at: nil)
+        open_page
+
+        expect(availability).to eq(copy('not_checked'))
+      end
+
+      # absences older than that are ignored, so an empty list proves nothing
+      it 'does not promise availability on an outdated check' do
+        round.update!(schedule_refreshed_at: 4.days.ago)
+        open_page
+
+        expect(availability).to eq(copy('checked_at', time: '23.12 14:00'))
+      end
+
+      it 'shows the last five questions of the tour, newest first' do
+        6.times { |i| ask("Question #{i}") }
+        ask('Another tour', tour: create(:closed_tour, league: team.league))
+        open_page
+
+        expect(tab.css('.assistant-question-text').map(&:text)).to eq(5.downto(1).map { |i| "Question #{i}" })
+      end
+
+      it 'loads the lineup players of all questions at once' do
+        3.times do |i|
+          ask("Question #{i}", lineup: [{ slot: 1, position: 'Por', player_id: create(:player).id, malus: 0.0 }])
+        end
+
+        expect(queries_to('players') { open_page }.size).to eq(1)
+      end
+    end
   end
 
   describe 'POST #create' do

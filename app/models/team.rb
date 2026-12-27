@@ -101,6 +101,13 @@ class Team < ApplicationRecord
     league.tours.inactive.reorder(:number).first
   end
 
+  def assistant_available_for?(user)
+    return false unless user.admin? && user_id == user.id
+    return false if league.nil? || league.fanta? || league.tournament.national?
+
+    assistant_tour.present?
+  end
+
   def opponent_by_match(match)
     match.host == self ? match.guest : match.host
   end

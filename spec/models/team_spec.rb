@@ -362,6 +362,49 @@ RSpec.describe Team do
     end
   end
 
+  describe '#assistant_available_for?(user)' do
+    let(:admin) { create(:admin) }
+    let(:team) { create(:team, user: admin) }
+
+    before { create(:set_lineup_tour, league: team.league) if team.league }
+
+    it 'is true for an admin on his own team' do
+      expect(team.assistant_available_for?(admin)).to be(true)
+    end
+
+    it 'is false for an admin on another team' do
+      expect(team.assistant_available_for?(create(:admin))).to be(false)
+    end
+
+    it 'is false for an owner who is not an admin' do
+      admin.customer!
+
+      expect(team.assistant_available_for?(admin)).to be(false)
+    end
+
+    it 'is false without a tour to set up' do
+      team.league.tours.each(&:closed!)
+
+      expect(team.reload.assistant_available_for?(admin)).to be(false)
+    end
+
+    it 'is false in a fanta league' do
+      team.league.tournament.fanta!
+
+      expect(team.assistant_available_for?(admin)).to be(false)
+    end
+
+    it 'is false in a national-team tournament' do
+      create(:national_team, tournament: team.league.tournament)
+
+      expect(team.assistant_available_for?(admin)).to be(false)
+    end
+
+    it 'is false without a league' do
+      expect(create(:team, user: admin, league: nil).assistant_available_for?(admin)).to be(false)
+    end
+  end
+
   describe '#opponent_by_match(match)' do
     context 'when team is host' do
       it 'returns guest team' do

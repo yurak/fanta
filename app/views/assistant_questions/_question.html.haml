@@ -1,0 +1,33 @@
+- players = local_assigns.fetch(:players) { assistant_lineup_players([question]) }
+- waiting = question.pending? && !question.stale?
+.assistant-question{ data: { poll_url: (team_assistant_question_path(question.team_id, question) if waiting) } }
+  .assistant-question-text= question.question
+  - if waiting
+    .assistant-note.assistant-note-pending= t('teams.assistant.pending')
+  - elsif question.answered?
+    .assistant-reply= question.reply
+    - if question.lineup_rejected?
+      .assistant-note.assistant-note-warning= t('teams.assistant.lineup_rejected')
+    - if question.lineup.any?
+      .assistant-lineup
+        .assistant-subtitle= question.formation
+        - question.lineup.each do |item|
+          - player = players[item['player_id']]
+          .assistant-lineup-row
+            .assistant-lineup-position
+              .player-positions-block
+                - item['position'].split('/').each do |position|
+                  .player-position{ class: "player-position-#{position}" }= slot_position_name(position)
+            .assistant-lineup-player
+              - if player
+                = link_to player.full_name, player_path(player)
+            - if item['malus'].positive?
+              .assistant-lineup-malus= "-#{item['malus']}"
+    - if question.risks.any?
+      .assistant-risks
+        .assistant-subtitle= t('teams.assistant.risks')
+        %ul
+          - question.risks.each do |risk|
+            %li= risk
+  - else
+    .assistant-note.assistant-note-failed= t('teams.assistant.failed')

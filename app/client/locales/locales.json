@@ -1903,6 +1903,31 @@
       "age": "AGE",
       "appearances": "APPS",
       "apps": "apps",
+      "assistant": {
+        "absence": {
+          "injury": "Injury",
+          "other": "Unavailable",
+          "suspension": "Suspension"
+        },
+        "absentees": "Unavailable players",
+        "all_available": "All players of the team are available",
+        "ask": "Ask",
+        "checked_at": "Checked %{time}",
+        "disclaimer": "This is AI advice, the final decision is yours",
+        "errors": {
+          "daily_limit": "You can ask no more than 20 questions in 24 hours",
+          "in_progress": "The previous question is still being answered",
+          "length": "The question should contain 3-500 characters"
+        },
+        "failed": "Could not get an answer. Please try again",
+        "lineup_rejected": "The suggested lineup did not pass the check, so only the text is shown",
+        "not_checked": "Injury data has not been updated yet",
+        "pending": "Analysing the squad, this can take up to a minute",
+        "placeholder": "Who should I field in the next round?",
+        "risks": "Risks",
+        "tab": "Assistant",
+        "tour": "Advice for round #%{number}"
+      },
       "auction_number": "Auction #%{number}",
       "budget": "Budget",
       "club": "CLUB",
@@ -4352,6 +4377,31 @@
       "age": "ВІК",
       "appearances": "ПОЯВИ",
       "apps": "появи",
+      "assistant": {
+        "absence": {
+          "injury": "Травма",
+          "other": "Недоступний",
+          "suspension": "Дискваліфікація"
+        },
+        "absentees": "Недоступні гравці",
+        "all_available": "Усі гравці команди доступні",
+        "ask": "Запитати",
+        "checked_at": "Перевірено %{time}",
+        "disclaimer": "Це порада ШІ, остаточне рішення за вами",
+        "errors": {
+          "daily_limit": "Можна поставити не більше 20 запитань за 24 години",
+          "in_progress": "Помічник ще відповідає на попереднє запитання",
+          "length": "Запитання повинно містити від 3 до 500 символів"
+        },
+        "failed": "Не вдалося отримати відповідь. Спробуйте ще раз",
+        "lineup_rejected": "Запропонований склад не пройшов перевірку, тому показано лише текст",
+        "not_checked": "Дані про травми ще не оновлювалися",
+        "pending": "Аналізую склад, це може тривати до хвилини",
+        "placeholder": "Кого поставити на наступний тур?",
+        "risks": "Ризики",
+        "tab": "Помічник",
+        "tour": "Поради на тур №%{number}"
+      },
       "auction_number": "Аукціон №%{number}",
       "budget": "Бюджет",
       "club": "КЛУБ",

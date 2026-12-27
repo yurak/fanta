@@ -154,6 +154,7 @@ Rails.application.routes.draw do
       collection { get :clone }
       member { post :fanta_copy }
     end
+    resources :assistant_questions, only: [:show, :create]
   end
 
   resources :wishlists, only: %i[index show]
