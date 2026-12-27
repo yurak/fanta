@@ -259,6 +259,43 @@
         width: fit-content;
       }
     }
+
+    .claude-token-create {
+      padding: 0 24px;
+
+      &:disabled {
+        opacity: 0.6;
+      }
+    }
+
+    .claude-error, .claude-note {
+      padding: 8px 0;
+      font-size: 16px;
+      line-height: 24px;
+    }
+
+    .claude-error {
+      color: #DB0A23;
+    }
+
+    .claude-value {
+      padding-bottom: 12px;
+    }
+
+    .claude-value-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+
+      input {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .claude-value-btn {
+        flex-shrink: 0;
+      }
+    }
   }
 }
 
@@ -643,6 +680,17 @@
 
     .user-section {
       padding-bottom: 72px;
+
+      .claude-error, .claude-note {
+        padding: 16px 0;
+        font-size: 24px;
+        line-height: 32px;
+      }
+
+      .claude-value-row input {
+        height: 60px;
+        font-size: 20px;
+      }
 
       .user-avatar {
         grid-template-columns: 144px auto;

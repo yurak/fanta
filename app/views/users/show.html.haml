@@ -44,6 +44,8 @@
             = image_tag 'icons/telegram.svg', class: 'tg-connect-icon'
             = t(connected ? 'users.profile.telegram_reconnect' : 'users.profile.telegram_connect')
 
+      = render 'users/claude_section'
+
       .user-section
         .user-section-title= t('users.profile.language_title')
         .user-section-subtitle= t('users.profile.language_subtitle')
@@ -106,3 +108,4 @@
               🚪 #{t('header.logout')}
 
 = render 'shared/tg_connect_script', selector: '.tg-connect-btn'
+= render 'users/claude_script'

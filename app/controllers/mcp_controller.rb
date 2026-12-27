@@ -29,7 +29,8 @@ class McpController < ActionController::API
 
   def transport
     MCP::Server::Transports::StreamableHTTPTransport.new(
-      server, stateless: true, enable_json_response: true, serve_subscriptions_listen: false
+      server, stateless: true, enable_json_response: true, serve_subscriptions_listen: false,
+              allowed_hosts: [Rails.application.routes.default_url_options[:host]].compact
     )
   end
 

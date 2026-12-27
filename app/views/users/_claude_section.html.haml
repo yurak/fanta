@@ -1,0 +1,28 @@
+- active = current_user.mcp_token_digest.present?
+
+.user-section.user-claude
+  .user-section-title= t('users.profile.claude_title')
+  .user-section-subtitle= t('users.profile.claude_subtitle')
+
+  .claude-active{ hidden: !active }
+    .user-section-status= t('users.profile.claude_active')
+
+  %button.claude-token-create.blue-btn{ type: 'button', data: { url: mcp_token_path, active: active.to_s,
+    replace_text: t('users.profile.claude_replace'), confirm_text: t('users.profile.claude_replace_confirm') } }
+    = t(active ? 'users.profile.claude_replace' : 'users.profile.claude_create')
+
+  .claude-error{ hidden: true, role: 'alert' }= t('users.profile.claude_error')
+
+  .claude-result{ hidden: true }
+    .claude-note= t('users.profile.claude_once')
+    - %w[command url token].each do |field|
+      .claude-value
+        %label{ for: "claude-#{field}" }= t("users.profile.claude_#{field}")
+        .claude-value-row
+          %input.form-control{ id: "claude-#{field}", type: 'text', readonly: true, autocomplete: 'off', data: { field: field } }
+          %button.claude-value-btn.grey-btn{ type: 'button', data: { done_text: t('users.profile.claude_copied') } }
+            = t('users.profile.claude_copy')
+
+  .claude-active{ hidden: !active }
+    = button_to t('users.profile.claude_revoke'), mcp_token_path, method: :delete, class: 'grey-btn',
+      data: { confirm: t('users.profile.claude_revoke_confirm') }

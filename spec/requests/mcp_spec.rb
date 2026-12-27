@@ -73,6 +73,15 @@ RSpec.describe 'Mcp' do
       expect(response).to have_http_status(:bad_request)
     end
 
+    it "accepts the environment's own host" do
+      allow(Rails.application.routes).to receive(:default_url_options)
+        .and_return({ host: 'mantrafootball.org', protocol: 'https' })
+      host! 'mantrafootball.org'
+      rpc('tools/list')
+
+      expect(response).to have_http_status(:ok)
+    end
+
     it 'rejects a foreign host' do
       host! 'evil.example'
       rpc('tools/list')

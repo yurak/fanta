@@ -86,6 +86,35 @@ RSpec.describe 'Users' do
         end
       end
     end
+
+    describe 'the Claude section' do
+      let(:logged_user) { create(:user) }
+      let(:section) { response.parsed_body.at_css('.user-claude') }
+
+      before { sign_in logged_user }
+
+      it 'offers to create a token and hides the revoke button', :aggregate_failures do
+        get user_path(logged_user)
+
+        expect(section.at_css('.claude-token-create').text).to include(I18n.t('users.profile.claude_create'))
+        expect(section.at_css('.claude-active')['hidden']).not_to be_nil
+      end
+
+      it 'offers to replace or revoke an existing token', :aggregate_failures do
+        logged_user.regenerate_mcp_token!
+        get user_path(logged_user)
+
+        expect(section.at_css('.claude-token-create').text).to include(I18n.t('users.profile.claude_replace'))
+        expect(section.at_css('.claude-active')['hidden']).to be_nil
+      end
+
+      it 'gives every value its own copy button' do
+        get user_path(logged_user)
+
+        expect(section.css('.claude-value').map { |row| [row.at_css('input')['data-field'], row.css('button').size] })
+          .to eq([['command', 1], ['url', 1], ['token', 1]])
+      end
+    end
   end
 
   describe 'GET #show_manager' do

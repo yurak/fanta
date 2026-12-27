@@ -51,6 +51,11 @@ class User < ApplicationRecord
     token
   end
 
+  def revoke_mcp_token!
+    self.mcp_token_digest = nil
+    save!(validate: false)
+  end
+
   def generate_unsubscribe_token
     self.unsubscribe_token ||= SecureRandom.hex(16)
   end
