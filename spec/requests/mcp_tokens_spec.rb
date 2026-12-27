@@ -1,5 +1,5 @@
 RSpec.describe 'McpTokens' do
-  let(:user) { create(:user) }
+  let(:user) { create(:user, :with_mcp) }
 
   describe 'POST /mcp_token' do
     it 'sends a visitor to sign in' do
@@ -45,6 +45,19 @@ RSpec.describe 'McpTokens' do
         post mcp_token_path
 
         expect(User.for_mcp_token(old_token)).to be_nil
+      end
+    end
+
+    context 'when access is switched off' do
+      let(:user) { create(:user, :with_profile) }
+
+      before { sign_in user }
+
+      it 'issues no token', :aggregate_failures do
+        post mcp_token_path
+
+        expect(response).to have_http_status(:forbidden)
+        expect(user.reload.mcp_token_digest).to be_nil
       end
     end
 

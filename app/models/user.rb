@@ -18,6 +18,8 @@ class User < ApplicationRecord
 
   accepts_nested_attributes_for :user_profile
 
+  delegate :mcp_enabled?, to: :user_profile, allow_nil: true
+
   EMAIL_LENGTH = (6..50)
   EMAIL_FORMAT_REGEX = /\A[\w+\-.]+@[a-z\d-]+(\.[a-z\d-]+)*\.[a-z]+\z/i
   NAME_LENGTH = (2..20)

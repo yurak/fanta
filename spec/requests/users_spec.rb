@@ -88,7 +88,7 @@ RSpec.describe 'Users' do
     end
 
     describe 'the Claude section' do
-      let(:logged_user) { create(:user) }
+      let(:logged_user) { create(:user, :with_mcp) }
       let(:section) { response.parsed_body.at_css('.user-claude') }
 
       before { sign_in logged_user }
@@ -106,6 +106,20 @@ RSpec.describe 'Users' do
 
         expect(section.at_css('.claude-token-create').text).to include(I18n.t('users.profile.claude_replace'))
         expect(section.at_css('.claude-active')['hidden']).to be_nil
+      end
+
+      it 'is absent while access is switched off' do
+        logged_user.user_profile.update!(mcp_enabled: false)
+        get user_path(logged_user)
+
+        expect(section).to be_nil
+      end
+
+      it 'cannot be switched on by the manager' do
+        logged_user.user_profile.update!(mcp_enabled: false)
+        put user_path(logged_user), params: { mcp_enabled: true, user_profile: { mcp_enabled: true } }
+
+        expect(logged_user.user_profile.reload.mcp_enabled).to be(false)
       end
 
       it 'gives every value its own copy button' do

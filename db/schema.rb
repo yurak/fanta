@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_27_160000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_180000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -685,6 +685,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_160000) do
     t.datetime "updated_at", null: false
     t.string "tg_connect_token"
     t.datetime "tg_connect_expires_at", precision: nil
+    t.boolean "mcp_enabled", default: false, null: false
     t.index ["tg_connect_token"], name: "index_user_profiles_on_tg_connect_token", unique: true
     t.index ["user_id"], name: "index_user_profiles_on_user_id"
   end

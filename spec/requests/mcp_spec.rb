@@ -1,5 +1,5 @@
 RSpec.describe 'Mcp' do
-  let(:user) { create(:user) }
+  let(:user) { create(:user, :with_mcp) }
   let(:token) { user.regenerate_mcp_token! }
   let(:headers) do
     { 'Authorization' => "Bearer #{token}", 'Accept' => 'application/json, text/event-stream', 'Content-Type' => 'application/json' }
@@ -33,6 +33,31 @@ RSpec.describe 'Mcp' do
       rpc('tools/list', path: "/mcp?token=#{token}&access_token=#{token}", headers: headers.except('Authorization'))
 
       expect(response).to have_http_status(:unauthorized)
+    end
+  end
+
+  describe 'access' do
+    it 'refuses a valid token once access is switched off' do
+      user.user_profile.update!(mcp_enabled: false)
+      rpc('tools/list')
+
+      expect(response).to have_http_status(:forbidden)
+    end
+
+    it 'refuses a manager without a profile' do
+      user.user_profile.destroy!
+      rpc('tools/list')
+
+      expect(response).to have_http_status(:forbidden)
+    end
+
+    it 'accepts the same token when access is switched back on' do
+      user.user_profile.update!(mcp_enabled: false)
+      token
+      user.user_profile.update!(mcp_enabled: true)
+      rpc('tools/list')
+
+      expect(response).to have_http_status(:ok)
     end
   end
 

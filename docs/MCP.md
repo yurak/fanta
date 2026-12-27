@@ -9,6 +9,13 @@
 
 It is read-only and never returns a rival's lineup, admins included: before the deadline the site hides them too.
 
+## Access
+
+Closed by default. An admin opens it per manager on `manage/users/:id` ("Claude (MCP)"), which sets
+`user_profiles.mcp_enabled`; the manager cannot change it. While it is off the profile has no "Connect Claude" section,
+no token is issued, and `/mcp` answers 403 even to a valid token. The token itself is kept, so opening access again
+brings the same connection back.
+
 ## Connect
 
 Profile → "Connect Claude" creates a token and shows, once, a ready command for Claude Code plus the address and the token

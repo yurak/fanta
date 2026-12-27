@@ -63,6 +63,17 @@
         - else
           %p.text-muted= t('manage.users.no_profile')
 
+        %h5= t('manage.users.section_claude')
+        %table.table.table-sm.mcp-access
+          %tbody
+            %tr
+              %th= t('manage.users.mcp_enabled')
+              %td= @user.mcp_enabled? ? '✅' : '—'
+              %td.text-right
+                = button_to t(@user.mcp_enabled? ? 'manage.users.mcp_disable' : 'manage.users.mcp_enable'), manage_user_path(@user),
+                  method: :patch, params: { user_profile: { mcp_enabled: !@user.mcp_enabled? } },
+                  class: "btn btn-sm #{@user.mcp_enabled? ? 'btn-outline-danger' : 'btn-success'}"
+
     %h5.mt-4= t('manage.users.section_teams')
     - if @user.teams.any?
       %table.table.table-hover.table-sm

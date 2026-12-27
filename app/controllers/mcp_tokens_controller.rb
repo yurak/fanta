@@ -1,4 +1,6 @@
 class McpTokensController < ApplicationController
+  before_action :require_mcp_access!, only: :create
+
   def create
     token = current_user.regenerate_mcp_token!
 
@@ -13,6 +15,10 @@ class McpTokensController < ApplicationController
   end
 
   private
+
+  def require_mcp_access!
+    head :forbidden unless current_user.mcp_enabled?
+  end
 
   def endpoint_url
     mcp_url(**Rails.application.routes.default_url_options.slice(:host, :protocol))

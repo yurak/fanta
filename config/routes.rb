@@ -75,7 +75,7 @@ Rails.application.routes.draw do
         post :reject
       end
     end
-    resources :users, only: [:index, :show]
+    resources :users, only: [:index, :show, :update]
     resources :weekly_teams, only: [:index, :new, :create]
     resources :auctions, only: [:index]
     resources :champions, only: [:index]

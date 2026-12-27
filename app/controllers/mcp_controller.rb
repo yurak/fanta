@@ -3,6 +3,7 @@ class McpController < ActionController::API
   TOOLS = [McpTools::MyLineups].freeze
 
   before_action :authenticate_token!
+  before_action :require_mcp_access!
 
   def handle
     code, headers, body = transport.handle_request(request)
@@ -25,6 +26,10 @@ class McpController < ActionController::API
 
     response.headers['WWW-Authenticate'] = 'Bearer realm="mcp"'
     head :unauthorized
+  end
+
+  def require_mcp_access!
+    head :forbidden unless current_user.mcp_enabled?
   end
 
   def transport
