@@ -92,6 +92,15 @@ class Team < ApplicationRecord
     @next_round ||= league.active_tour || league.tours.inactive.first
   end
 
+  def assistant_tour
+    return unless league
+
+    current = league.active_tour
+    return current if current&.set_lineup?
+
+    league.tours.inactive.reorder(:number).first
+  end
+
   def opponent_by_match(match)
     match.host == self ? match.guest : match.host
   end

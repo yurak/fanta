@@ -6,7 +6,7 @@ module LineupAssistant
 
     MODEL = :'claude-opus-5-6'
     MAX_TOKENS = 16_000
-    TIMEOUT = 120
+    TIMEOUT = 90
     FALLBACK_BETA = 'server-side-fallback-2026-07-01'.freeze
 
     SCHEMA = {
@@ -45,7 +45,7 @@ module LineupAssistant
     attr_reader :system, :prompt
 
     def request
-      Anthropic::Client.new(api_key: api_key, timeout: TIMEOUT, max_retries: 1).beta.messages.create(
+      Anthropic::Client.new(api_key: api_key, timeout: TIMEOUT, max_retries: 0).beta.messages.create(
         model: MODEL,
         max_tokens: MAX_TOKENS,
         system_: system,

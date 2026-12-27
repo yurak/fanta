@@ -53,6 +53,20 @@ RSpec.describe LineupAssistant::Client do
     expect(config.dig('format', 'schema', 'required')).to eq(%w[reply formation lineup risks])
   end
 
+  it 'leaves room for two calls before the question goes stale' do
+    allow(Anthropic::Client).to receive(:new).and_call_original
+    reply
+
+    expect(Anthropic::Client).to have_received(:new).with(api_key: key, timeout: 90, max_retries: 0)
+  end
+
+  it 'does not retry a failed call', :aggregate_failures do
+    stub_request(:post, endpoint).to_return(status: 500)
+
+    expect { reply }.to raise_error(described_class::Error)
+    expect(a_request(:post, endpoint)).to have_been_made.once
+  end
+
   it 'authenticates with the key from credentials' do
     reply
 

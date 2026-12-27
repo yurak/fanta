@@ -45,18 +45,10 @@ RSpec.describe LineupAssistant::Context do
     end
   end
 
-  describe 'fantasy opponent' do
-    it 'is the opponent of the given tour' do
-      rival = create(:team, league: league, human_name: 'Rivals')
-      create(:match, tour: tour, host: rival, guest: team)
-      create(:match, tour: create(:set_lineup_tour, league: league), host: team, guest: create(:team, league: league))
+  it 'does not name the fantasy opponent, whose name is user-chosen text' do
+    create(:match, tour: tour, host: create(:team, league: league, human_name: 'Rivals'), guest: team)
 
-      expect(context[:fantasy_opponent]).to eq('Rivals')
-    end
-
-    it 'is nil without a match' do
-      expect(context[:fantasy_opponent]).to be_nil
-    end
+    expect(context.to_json).not_to include('Rivals')
   end
 
   describe 'formations' do
@@ -64,11 +56,20 @@ RSpec.describe LineupAssistant::Context do
       expect(context[:formations].pluck(:name)).to match_array(TeamModule.pluck(:name))
     end
 
-    it 'lists the slots with the positions allowed in them' do
-      slot = TeamModule.order(:id).first.slots.first
+    def slot_of(position)
+      slot = TeamModule.order(:id).first.slots.find { |s| s.positions == [position] }
 
-      expect(context[:formations].first[:slots].first)
-        .to eq(number: slot.number, positions: slot.positions, allowed_positions: slot.positions_with_malus)
+      context[:formations].first[:slots].find { |row| row[:number] == slot.number }
+    end
+
+    it 'lists the slots with their positions' do
+      expect(slot_of(Position::CENTER_BACK)[:positions]).to eq([Position::CENTER_BACK])
+    end
+
+    it 'gives the malus of every position allowed in a slot' do
+      expect(slot_of(Position::CENTER_BACK)[:allowed_positions])
+        .to eq(Position::CENTER_BACK => 0.0, Position::RIGHT_BACK => Position::S_MALUS,
+               Position::LEFT_BACK => Position::S_MALUS, Position::DEFENCE_MF => Position::M_MALUS)
     end
   end
 
@@ -146,7 +147,8 @@ RSpec.describe LineupAssistant::Context do
       create(:match_player, lineup: lineup, round_player: round_player, real_position: real_position)
     end
 
-    it 'has the formation and the starters' do
+    it 'has the formation and each starter once' do
+      create(:player_position, player: player, position: Position.find_by!(name: Position::FORWARD))
       lineup = create(:lineup, team: team, tour: tour)
       field(lineup, player, real_position: Position::STRIKER)
       field(lineup, create(:player))

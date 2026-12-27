@@ -43,7 +43,14 @@ module LineupAssistant
       reply, verifier = ask(prompt)
       return [reply, verifier] if verifier.errors.empty?
 
-      ask(Prompt.correction(prompt, verifier.errors))
+      corrected_reply(prompt, reply, verifier)
+    end
+
+    def corrected_reply(prompt, first_reply, first_verifier)
+      ask(Prompt.correction(prompt, first_verifier.errors))
+    rescue Client::Error => e
+      Rollbar.error(e, assistant_question_id: question.id)
+      [first_reply, first_verifier]
     end
 
     def ask(prompt)

@@ -330,6 +330,38 @@ RSpec.describe Team do
     end
   end
 
+  describe '#assistant_tour' do
+    def tour(number, status)
+      create(:tour, league: team.league, number: number, status: status)
+    end
+
+    it 'is the tour open for lineups' do
+      tour(1, :inactive)
+      open_tour = tour(2, :set_lineup)
+
+      expect(team.assistant_tour).to eq(open_tour)
+    end
+
+    it 'is the inactive tour with the lowest number while one is being played' do
+      tour(1, :locked)
+      tour(3, :inactive)
+      upcoming = tour(2, :inactive)
+
+      expect(team.assistant_tour).to eq(upcoming)
+    end
+
+    it 'is nil when no tour is left to set up' do
+      tour(1, :locked)
+      tour(2, :closed)
+
+      expect(team.assistant_tour).to be_nil
+    end
+
+    it 'is nil without a league' do
+      expect(build(:team, league: nil).assistant_tour).to be_nil
+    end
+  end
+
   describe '#opponent_by_match(match)' do
     context 'when team is host' do
       it 'returns guest team' do

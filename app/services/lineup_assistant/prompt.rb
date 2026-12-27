@@ -9,7 +9,8 @@ module LineupAssistant
       - Use only the supplied data. Never rely on outside knowledge about injuries or form, and say so when data is missing.
       - An absence is certain. A player whose "match" is null cannot score.
       - Prefer players who actually play: look at their minutes.
-      - A position malus is subtracted from the score of a player who is out of his position.
+      - Each slot's "allowed_positions" maps a position to the malus that is subtracted from the score of a player of
+        that position in that slot (0 means none). A player with several positions takes the smallest.
       - If "availability_checked_at" is null, warn that availability was never checked.
       - Fill "lineup" and "formation" only when the question calls for a full lineup. Otherwise return an empty array
         and an empty string.
@@ -21,7 +22,8 @@ module LineupAssistant
     TEXT
 
     def self.system(locale)
-      "#{SYSTEM}- Write the reply and the risks in #{LANGUAGES.fetch(locale, 'English')}.\n"
+      "#{SYSTEM}- Write the reply and the risks in the language of the question. " \
+        "Only when that language is unclear, write them in #{LANGUAGES.fetch(locale, 'English')}.\n"
     end
 
     def self.user(context, question)

@@ -47,12 +47,19 @@ RSpec.describe LineupAssistant::Answerer do
   end
 
   { 'ua' => 'Ukrainian', 'en' => 'English' }.each do |locale, language|
-    it "asks for #{language} for the #{locale} locale" do
+    it "asks for the language of the question, falling back to #{language} for the #{locale} locale" do
       question.user.update!(locale: locale)
       answer
 
-      expect(calls.first[:system]).to include(language)
+      expect(calls.first[:system])
+        .to include("in the language of the question. Only when that language is unclear, write them in #{language}.")
     end
+  end
+
+  it 'explains the malus numbers' do
+    answer
+
+    expect(calls.first[:system]).to include('allowed_positions', 'subtracted')
   end
 
   context 'without a lineup in the answer' do
@@ -86,6 +93,27 @@ RSpec.describe LineupAssistant::Answerer do
 
       expect(question.reload).to have_attributes(status: 'answered', reply: 'Field them', formation: '', lineup: [],
                                                  lineup_rejected: true)
+    end
+  end
+
+  context 'when the correction call fails' do
+    before do
+      first = LineupAssistant::Client::Reply.new(payload: invalid, model: 'claude-opus-5-6', input_tokens: 100,
+                                                 output_tokens: 10)
+      attempts = 0
+      allow(LineupAssistant::Client).to receive(:call) do
+        attempts += 1
+        attempts == 1 ? first : raise(LineupAssistant::Client::Error, 'timeout')
+      end
+    end
+
+    it 'keeps the first reply without a lineup', :aggregate_failures do
+      answer
+
+      expect(question.reload).to have_attributes(status: 'answered', reply: 'Field them', risks: ['Doe is doubtful'],
+                                                 formation: '', lineup: [], lineup_rejected: true, error: nil,
+                                                 input_tokens: 100, output_tokens: 10)
+      expect(Rollbar).to have_received(:error)
     end
   end
 

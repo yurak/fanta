@@ -10,7 +10,6 @@ module LineupAssistant
     def call
       {
         tour: { number: tour.number, deadline: tournament_round.deadline&.iso8601 },
-        fantasy_opponent: fantasy_opponent,
         formations: formations,
         players: Squad.call(team, tournament_round),
         current_lineup: current_lineup,
@@ -25,13 +24,6 @@ module LineupAssistant
 
     delegate :tournament_round, to: :tour
 
-    def fantasy_opponent
-      match = Match.by_team_and_tour(team.id, tour.id).first
-      return unless match
-
-      team.opponent_by_match(match).human_name
-    end
-
     def formations
       TeamModule.includes(:slots).order(:id).map do |team_module|
         { name: team_module.name, slots: team_module.slots.map { |slot| slot_data(slot) } }
@@ -39,7 +31,11 @@ module LineupAssistant
     end
 
     def slot_data(slot)
-      { number: slot.number, positions: slot.positions, allowed_positions: slot.positions_with_malus }
+      { number: slot.number, positions: slot.positions, allowed_positions: maluses(slot) }
+    end
+
+    def maluses(slot)
+      slot.positions_with_malus.index_with { |position| Scores::PositionMalus::Counter.call(slot.position, [position]).to_f }
     end
 
     def current_lineup
@@ -48,7 +44,7 @@ module LineupAssistant
 
       {
         formation: lineup.team_module.name,
-        starting_player_ids: lineup.match_players.main.joins(:round_player).pluck('round_players.player_id')
+        starting_player_ids: lineup.match_players.main.joins(:round_player).pluck('round_players.player_id').uniq
       }
     end
 
