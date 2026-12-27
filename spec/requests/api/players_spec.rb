@@ -466,6 +466,8 @@ RSpec.describe 'Players' do # rubocop:disable RSpec/MultipleMemoizedHelpers
       tags 'Players'
       consumes 'application/json'
       produces 'application/json'
+      parameter name: 'season_id', in: :query, type: :integer, required: false,
+                description: 'Season the round stats are read for. Defaults to the player\'s current season.'
 
       response 200, 'Success' do
         let!(:player) { create(:player) }

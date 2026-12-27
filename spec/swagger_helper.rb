@@ -55,7 +55,7 @@ RSpec.configure do |config|
             type: :object,
             properties: {
               assists: { type: :integer, example: 5 },
-              base_score: { type: :float, example: 7.42 },
+              base_score: { example: '7.42' },
               caught_penalty: { type: :integer, example: 5 },
               cleansheet: { type: :integer, example: 5 },
               conceded_penalty: { type: :integer, example: 5 },
@@ -70,7 +70,7 @@ RSpec.configure do |config|
               red_card: { type: :integer, example: 5 },
               saves: { type: :integer, example: 5 },
               scored_penalty: { type: :integer, example: 5 },
-              total_score: { type: :float, example: 8.99 },
+              total_score: { example: '8.99' },
               yellow_card: { type: :integer, example: 5 }
             }
           },
@@ -203,9 +203,52 @@ RSpec.configure do |config|
               stats_price: { type: :integer, example: 15 },
               team_ids: { type: :array, items: { type: :integer, example: 444 }, example: [444, 555] },
               tm_price: { type: :integer, example: 1_000_000, nullable: true },
-              tm_url: { type: :string, example: 'https://www.transfermarkt.com/profil/spieler/123', nullable: true }
+              tm_url: { type: :string, example: 'https://www.transfermarkt.com/profil/spieler/123', nullable: true },
+              appearances_max: { type: :integer, example: 38 },
+              club_transfers: { type: :array, items: { '$ref' => '#/components/schemas/club_transfer' } },
+              nationality: { type: :string, example: 'it', nullable: true, description: 'ISO country code, lowercased' },
+              newbie: { type: :boolean, example: false },
+              profile_kit_path: { type: :string, example: 'https://aws.com/assets/path/kit.png' },
+              season_score: { example: '7.42' },
+              teams: { type: :array, items: { '$ref' => '#/components/schemas/player_team' } },
+              teams_count_max: { type: :integer, example: 15 },
+              wishlist_id: { type: :integer, example: 123, nullable: true },
+              wishlistable: { type: :boolean, example: true },
+              wishlisted: { type: :boolean, example: false }
             },
             required: %w[id name]
+          },
+          club_transfer: {
+            type: :object,
+            properties: {
+              id: { type: :integer, example: 123 },
+              fee: { type: :string, example: 'free transfer', nullable: true },
+              loan: { type: :boolean, example: false },
+              market_value: { type: :string, example: '€3.50m', nullable: true },
+              new_club: { '$ref' => '#/components/schemas/club', nullable: true },
+              new_club_name: { type: :string, example: 'Juventus', nullable: true,
+                               description: 'The name Transfermarkt gives, the only one we have for a club we do not carry' },
+              old_club: { '$ref' => '#/components/schemas/club', nullable: true },
+              old_club_name: { type: :string, example: 'Fiorentina', nullable: true },
+              start_date: { type: :string, example: '01/07/2026', nullable: true }
+            },
+            required: %w[id]
+          },
+          player_team: {
+            type: :object,
+            properties: {
+              id: { type: :integer, example: 123 },
+              human_name: { type: :string, example: 'Rossoneri' },
+              logo_path: { type: :string, example: 'https://aws.com/assets/path/team.png' },
+              league_id: { type: :integer, example: 123 },
+              league_name: { type: :string, example: 'San Siro' },
+              division_name: { type: :string, example: 'A1', nullable: true },
+              auction_id: { type: :integer, example: 123, nullable: true },
+              auction_number: { type: :integer, example: 2, nullable: true },
+              auction_date: { type: :string, example: '2026-08-16T15:06:07.521Z', nullable: true },
+              price: { type: :integer, example: 25, nullable: true }
+            },
+            required: %w[id]
           },
           player_bid: {
             type: :object,
@@ -239,7 +282,7 @@ RSpec.configure do |config|
             properties: {
               id: { type: :integer, example: 123 },
               assists: { type: :integer, example: 5 },
-              base_score: { type: :float, example: 7.42 },
+              base_score: { example: '7.42' },
               caught_penalty: { type: :integer, example: 5 },
               cleansheet: { type: :integer, example: 5 },
               club_id: { type: :integer, example: 123 },
@@ -260,9 +303,12 @@ RSpec.configure do |config|
               saves: { type: :integer, example: 5 },
               scored_penalty: { type: :integer, example: 5 },
               season_id: { type: :integer, example: 123 },
-              total_score: { type: :float, example: 8.99 },
+              total_score: { example: '8.99' },
               tournament_id: { type: :integer, example: 123 },
-              yellow_card: { type: :integer, example: 5 }
+              yellow_card: { type: :integer, example: 5 },
+              club_logo_path: { type: :string, example: 'https://aws.com/assets/path/club.png', nullable: true },
+              season: { '$ref' => '#/components/schemas/season', nullable: true },
+              sixties: { type: :integer, example: 21, description: 'Appearances of 60 minutes or more' }
             },
             required: %w[id]
           },
@@ -276,7 +322,9 @@ RSpec.configure do |config|
               round_stats: { type: :array, items: { '$ref' => '#/components/schemas/round_stats' } },
               round_stats_eurocup: { type: :array, items: { '$ref' => '#/components/schemas/round_stats' } },
               round_stats_national: { type: :array, items: { '$ref' => '#/components/schemas/round_stats' } },
-              season_stats: { type: :array, items: { '$ref' => '#/components/schemas/player_season_stat' } }
+              season_stats: { type: :array, items: { '$ref' => '#/components/schemas/player_season_stat' } },
+              seasons: { type: :array, items: { '$ref' => '#/components/schemas/season' },
+                         description: 'Every season the player has stats for, newest first' }
             },
             required: %w[id]
           },
@@ -373,27 +421,28 @@ RSpec.configure do |config|
             type: :object,
             properties: {
               id: { type: :integer, example: 123 },
-              assists: { type: :float, example: 1.0 },
-              base_score: { type: :float, example: 7.42 },
-              caught_penalty: { type: :float, example: 1.0 },
-              cleansheet: { type: :float, example: 1.0 },
+              assists: { example: '1.0' },
+              base_score: { example: '7.42' },
+              caught_penalty: { example: '1.0' },
+              cleansheet: { type: :boolean, example: true },
               club_id: { type: :integer, example: 5, nullable: true },
               conceded_penalty: { type: :integer, example: 5 },
-              failed_penalty: { type: :float, example: 1.0 },
-              goals: { type: :float, example: 1.0 },
-              missed_goals: { type: :float, example: 1.0 },
-              missed_penalty: { type: :float, example: 1.0 },
-              own_goals: { type: :float, example: 1.0 },
+              failed_penalty: { example: '1.0' },
+              goals: { example: '1.0' },
+              missed_goals: { example: '1.0' },
+              missed_penalty: { example: '1.0' },
+              own_goals: { example: '1.0' },
               penalties_won: { type: :integer, example: 5 },
               played_minutes: { type: :integer, example: 777 },
               player_id: { type: :integer, example: 123 },
-              red_card: { type: :float, example: 2.0 },
+              red_card: { type: :boolean, example: false },
               saves: { type: :integer, example: 5 },
-              scored_penalty: { type: :float, example: 1.0 },
-              total_score: { type: :float, example: 8.99 },
+              scored_penalty: { example: '1.0' },
+              total_score: { example: '8.99' },
               tournament_round_id: { type: :integer, example: 5 },
               tournament_round_number: { type: :integer, example: 5 },
-              yellow_card: { type: :float, example: 1.0 }
+              yellow_card: { type: :boolean, example: false },
+              club_logo_path: { type: :string, example: 'https://aws.com/assets/path/club.png', nullable: true }
             }
           },
           season: {
@@ -440,6 +489,57 @@ RSpec.configure do |config|
               clubs: { type: :array, items: { '$ref' => '#/components/schemas/club' }, nullable: true }
             },
             required: %w[id name]
+          },
+          tour_side: {
+            type: :object,
+            description: 'One side of a round match: the team, whether it has a lineup, and its score once the round is under way',
+            properties: {
+              id: { type: :integer, example: 123 },
+              code: { type: :string, example: 'MIL', nullable: true },
+              human_name: { type: :string, example: 'Rossoneri', nullable: true },
+              logo_path: { type: :string, example: 'https://aws.com/assets/path/team.png' },
+              lineup_set: { type: :boolean, example: true, description: 'Whether the manager has fielded an eleven' },
+              score: { type: :number, example: 89.5, nullable: true, description: 'Null until the round is locked' },
+              goals: { type: :integer, example: 3, nullable: true, description: 'Null until the round is locked' }
+            },
+            required: %w[id lineup_set]
+          },
+          tour_match: {
+            type: :object,
+            properties: {
+              id: { type: :integer, example: 123 },
+              host: { '$ref' => '#/components/schemas/tour_side' },
+              guest: { '$ref' => '#/components/schemas/tour_side' }
+            },
+            required: %w[id host guest]
+          },
+          tour_base: {
+            type: :object,
+            properties: {
+              id: { type: :integer, example: 123 },
+              number: { type: :integer, example: 17 },
+              status: { type: :string, example: 'locked',
+                        description: 'Available values: inactive, set_lineup, locked, closed, postponed' },
+              league_id: { type: :integer, example: 321 },
+              deadline: { type: :string, format: :date_time, nullable: true }
+            },
+            required: %w[id number status]
+          },
+          tour: {
+            type: :object,
+            properties: {
+              id: { type: :integer, example: 123 },
+              number: { type: :integer, example: 17 },
+              status: { type: :string, example: 'locked',
+                        description: 'Available values: inactive, set_lineup, locked, closed, postponed' },
+              league_id: { type: :integer, example: 321 },
+              deadline: { type: :string, format: :date_time, nullable: true },
+              tournament_round_id: { type: :integer, example: 456 },
+              prev_tour_id: { type: :integer, example: 122, nullable: true },
+              next_tour_id: { type: :integer, example: 124, nullable: true },
+              matches: { type: :array, items: { '$ref' => '#/components/schemas/tour_match' } }
+            },
+            required: %w[id number status matches]
           }
         }
       }

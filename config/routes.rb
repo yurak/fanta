@@ -198,6 +198,7 @@ Rails.application.routes.draw do
     resources :leagues, only: [:index, :show] do
       resources :results, only: [:index]
       resources :teams, only: [:index]
+      resources :tours, only: [:index]
       resources :auctions, only: [:index] do
         resources :sales, only: [:index], controller: 'auction_sales'
         resources :purchases, only: [:index], controller: 'auction_purchases'
@@ -218,6 +219,7 @@ Rails.application.routes.draw do
     end
     resources :seasons, only: [:index]
     resources :teams, only: [:show]
+    resources :tours, only: [:show]
     resources :tournaments, only: [:index] do
       resources :divisions, only: [:index]
     end
