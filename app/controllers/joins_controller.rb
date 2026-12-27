@@ -2,6 +2,7 @@ class JoinsController < ApplicationController
   def index
     @has_active_leagues = current_user.active_leagues?
     @user_joins = user_joins
+    @payments_history = JoinCharges::History.call(current_user)
     @tournaments = Tournament.open_join.where.not(id: joined_tournament_ids).with_join_stats
     mantra_tournament_ids = @tournaments.select(&:mantra?).map(&:id)
     @existing_teams = current_user.teams.where(tournament_id: mantra_tournament_ids).index_by(&:tournament_id)

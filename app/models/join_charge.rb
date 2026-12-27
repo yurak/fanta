@@ -2,6 +2,7 @@
 # bank is a JoinPayment.
 class JoinCharge < ApplicationRecord
   KOPECKS = 100
+  STATES = %w[refund_due free checking unpaid paid refunded].freeze
 
   belongs_to :join, inverse_of: :charge
   has_many :payments, class_name: 'JoinPayment', dependent: :destroy, inverse_of: :join_charge
@@ -24,12 +25,36 @@ class JoinCharge < ApplicationRecord
     SQL
   }
 
+  scope :owed, lambda {
+    where.not(status: :paid).where.not(amount: 0).joins(:join).merge(Join.where.not(status: :rejected))
+  }
+  scope :being_checked, lambda {
+    where.not(status: :paid).where(id: JoinPayment.where(status: %i[processing hold]).select(:join_charge_id))
+  }
+
+  # SQL twin of JoinPaymentsHelper#charge_state, with the same precedence.
+  def self.in_state(state)
+    return refund_due if state.to_s == 'refund_due'
+
+    settled = where.not(id: unscoped.refund_due.select(:id))
+    return settled.where(amount: 0) if state.to_s == 'free'
+
+    settled = settled.where.not(amount: 0)
+    return settled.being_checked if state.to_s == 'checking'
+
+    settled.where.not(id: unscoped.being_checked.select(:id)).where(status: state)
+  end
+
   def free?
     amount.zero?
   end
 
   def received_count
     payments.count(&:success?) + (paid_manually? ? 1 : 0)
+  end
+
+  def received_amount
+    payments.select(&:success?).sum(&:amount) + (paid_manually? ? amount : 0)
   end
 
   def overpaid?

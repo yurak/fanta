@@ -52,6 +52,7 @@ Rails.application.routes.draw do
         post :refund
       end
     end
+    resources :payments, only: [:index]
 
     resources :players, only: [:index, :create, :show, :edit, :update] do
       member do

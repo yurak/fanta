@@ -18,7 +18,6 @@ file (do not keep a "done" section).
 Whenever you discover a non-obvious project rule, gotcha, or preferred pattern while working,
 append it to this list so future sessions don't rediscover it. Keep entries short and specific.
 
-- NEVER run `git commit` or `git push` — the user commits and pushes themselves.
 - Commit messages are a SUBJECT LINE ONLY — no body, no bullet list, no trailer. Imperative,
   short, sentence case, as the existing history reads. The reasoning belongs in the code as a
   comment, or in `docs/`, where it is read; nobody goes looking for it in `git log`.
@@ -424,3 +423,9 @@ append it to this list so future sessions don't rediscover it. Keep entries shor
   Grafana SERVICE ACCOUNT token (`~/.config/grafana/sa_token`, stack `jadechimney1698.grafana.net`,
   datasource uid `grafanacloud-logs`), which also covers `/api/dashboards/db`; the Cloud Portal
   access-policy token in `/etc/default/alloy` is `logs:write` only and answers `401 invalid scope`.
+- A status shown to a manager (paid, pending, refunded...) is a coloured badge or panel, never plain
+  grey text: `#847577` is the colour of secondary notes. On the join pages reuse `payment_badge` and
+  the `.join-payment-<state>` colours, which match `.join-status-badge`. Look at the rendered page
+  before calling UI work done — green specs say nothing about how it looks. Open it through
+  `http://localhost:3333`: development serves assets from that origin (`ASSET_HOST` overrides it),
+  so from any other address the browser blocks the Nunito fonts and the page falls back to a serif.

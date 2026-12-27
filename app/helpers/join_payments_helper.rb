@@ -14,6 +14,24 @@ module JoinPaymentsHelper
     charge.status.to_sym
   end
 
+  def history_amount(charge)
+    received = charge.received_amount
+    hryvnias(received.positive? ? received : charge.amount)
+  end
+
+  def manager_charge_state(charge)
+    state = charge_state(charge)
+    state == :refund_due ? t('join.payment.history.refund_due') : t("join.payment.state.#{state}")
+  end
+
+  def payment_badge(charge)
+    tag.span(manager_charge_state(charge), class: "join-payment-badge join-payment-#{charge_state(charge)}")
+  end
+
+  def last_payment_declined?(charge)
+    charge.payable? && charge.last_payment&.failure?
+  end
+
   # The first two steps are about arranging the payment with an admin.
   def join_steps(charge)
     steps = t('join.submitted_page.steps')

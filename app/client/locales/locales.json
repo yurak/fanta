@@ -829,6 +829,10 @@
         },
         "failed": "The bank declined the previous payment. Try again or use another card.",
         "go": "Pay",
+        "history": {
+          "refund_due": "Refund pending",
+          "title": "My payments"
+        },
         "label": "Season subscription: %{tournament}",
         "paid_subtitle": "Your subscription is paid. Thank you for your support!",
         "pay": "Pay with monobank",
@@ -1253,6 +1257,7 @@
         "joins": "Join Apps",
         "leagues": "Leagues",
         "national_teams": "National Teams",
+        "payments": "Payments",
         "players": "Players",
         "teams": "Teams",
         "title": "Admin panel",
@@ -1261,6 +1266,42 @@
         "user_logos": "Logos",
         "users": "Users",
         "weekly_team": "Team of Week"
+      },
+      "payments": {
+        "all_tournaments": "All tournaments",
+        "amount": "Amount",
+        "any_state": "Any state",
+        "application": "Application",
+        "attempt_status": {
+          "created": "Opened",
+          "expired": "Expired",
+          "failure": "Declined",
+          "hold": "On hold",
+          "processing": "Processing",
+          "reversed": "Refunded",
+          "success": "Successful"
+        },
+        "attempts": "Attempts",
+        "by_hand": "By hand",
+        "date": "Date",
+        "empty": "No payments found",
+        "join_status": {
+          "approved": "Approved",
+          "initial": "Draft",
+          "pending": "Pending",
+          "rejected": "Rejected"
+        },
+        "manager": "Manager",
+        "outstanding": "Outstanding",
+        "received": "Received",
+        "refunds_due": "Refunds due",
+        "reset": "Reset",
+        "search": "Search",
+        "search_placeholder": "Manager or invoice number",
+        "season": "Season",
+        "state": "State",
+        "title": "Payments",
+        "tournament": "Tournament"
       },
       "players": {
         "add_player": "Add player",
@@ -3400,6 +3441,10 @@
         },
         "failed": "Банк відхилив попередній платіж. Спробуйте ще раз або оберіть іншу картку.",
         "go": "Оплатити",
+        "history": {
+          "refund_due": "Очікує повернення",
+          "title": "Мої оплати"
+        },
         "label": "Сезонна підписка: %{tournament}",
         "paid_subtitle": "Підписку оплачено. Дякуємо за підтримку!",
         "pay": "Оплатити через monobank",
@@ -3825,6 +3870,7 @@
         "clubs": "Клуби",
         "joins": "Заявки",
         "leagues": "Ліги",
+        "payments": "Оплати",
         "players": "Гравці",
         "teams": "Команди",
         "title": "Адмін панель",
@@ -3833,6 +3879,42 @@
         "user_logos": "Лого",
         "users": "Менеджери",
         "weekly_team": "Збірна тижня"
+      },
+      "payments": {
+        "all_tournaments": "Всі турніри",
+        "amount": "Сума",
+        "any_state": "Будь-який стан",
+        "application": "Заявка",
+        "attempt_status": {
+          "created": "Відкрито",
+          "expired": "Прострочено",
+          "failure": "Відхилено",
+          "hold": "Заблоковано на картці",
+          "processing": "Обробляється",
+          "reversed": "Повернено",
+          "success": "Успішно"
+        },
+        "attempts": "Спроби оплати",
+        "by_hand": "Вручну",
+        "date": "Дата",
+        "empty": "Оплат не знайдено",
+        "join_status": {
+          "approved": "Схвалено",
+          "initial": "Чернетка",
+          "pending": "На розгляді",
+          "rejected": "Відхилено"
+        },
+        "manager": "Менеджер",
+        "outstanding": "Ще не оплачено",
+        "received": "Отримано",
+        "refunds_due": "Очікують повернення",
+        "reset": "Скинути",
+        "search": "Знайти",
+        "search_placeholder": "Менеджер або номер інвойсу",
+        "season": "Сезон",
+        "state": "Стан",
+        "title": "Оплати",
+        "tournament": "Турнір"
       },
       "players": {
         "add_player": "Додати гравця",
