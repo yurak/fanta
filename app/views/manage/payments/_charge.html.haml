@@ -1,0 +1,22 @@
+- join = charge.join
+- join_status = t("manage.payments.join_status.#{join.status}")
+%tr
+  %td= local_time(charge.paid_at || charge.created_at, '%d/%m/%y')
+  %td= link_to join.user.name, manage_user_path(join.user)
+  %td= join.tournament.name
+  %td= link_to_if @query.latest_season?, join_status, manage_joins_path(tab: join.status, user_id: join.user_id)
+  %td
+    %span.text-nowrap= hryvnias(charge.amount)
+    - unless charge.discount_none?
+      %small.d-block.text-muted= t("join.payment.discount.#{charge.discount_kind}", percent: charge.discount_percent)
+  %td= charge_badge(charge)
+  %td.small
+    - if charge.paid_manually?
+      %div= t('manage.payments.by_hand')
+    - charge.payments.sort_by { |payment| -payment.id }.each do |payment|
+      %div
+        = local_time(payment.created_at, '%d/%m %H:%M')
+        = "· #{hryvnias(payment.amount)} · #{t("manage.payments.attempt_status.#{payment.status}")}#{": #{payment.failure_reason}" if payment.failure_reason.present?} ·"
+        %span.text-break= payment.invoice_id
+    - if !charge.paid_manually? && charge.payments.empty?
+      = '—'

@@ -64,6 +64,8 @@ module Notifications
         auction_round_ddl_teams
       elsif kind == :auction_squad_complete
         auction_squad_complete_teams
+      elsif kind == :join_paid
+        with_user([notifiable.join_charge.join.team])
       else
         raise ArgumentError, "Notifications::Creator does not know how to build teams for kind=#{kind}"
       end

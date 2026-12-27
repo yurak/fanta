@@ -1,0 +1,38 @@
+.page-block
+  .web-header= render 'layouts/left_nav', league: nil
+  .web-header= render 'layouts/manage_nav'
+  .mob-header= render 'layouts/mob_header', league: nil, title: t('manage.payments.title')
+  .page-info.admin-payments-page.admin-manage-page
+    %h2= t('manage.payments.title')
+
+    = form_tag manage_payments_path, method: :get, class: 'd-flex flex-wrap mb-3' do
+      = select_tag :season_id, options_from_collection_for_select(@query.seasons, :id, :display_name, @query.season&.id), class: 'form-control form-control-sm w-auto mr-2 mb-2', 'aria-label': t('manage.payments.season')
+      = select_tag :tournament_id, options_from_collection_for_select(@query.tournaments, :id, :name, @query.tournament&.id), include_blank: t('manage.payments.all_tournaments'), class: 'form-control form-control-sm w-auto mr-2 mb-2', 'aria-label': t('manage.payments.tournament')
+      = select_tag :state, options_for_select(JoinCharge::STATES.map { |state| [t("join.payment.state.#{state}"), state] }, @query.state), include_blank: t('manage.payments.any_state'), class: 'form-control form-control-sm w-auto mr-2 mb-2', 'aria-label': t('manage.payments.state')
+      = text_field_tag :search, @query.search, class: 'form-control form-control-sm w-auto mr-2 mb-2', placeholder: t('manage.payments.search_placeholder'), 'aria-label': t('manage.payments.search_placeholder')
+      = submit_tag t('manage.payments.search'), name: nil, class: 'btn btn-sm btn-primary mr-2 mb-2'
+      - if @query.filtered?
+        = link_to t('manage.payments.reset'), manage_payments_path, class: 'btn btn-sm btn-outline-secondary mb-2'
+
+    .d-flex.flex-wrap.mb-3
+      .mr-4
+        = t('manage.payments.received')
+        %strong= hryvnias(@query.received)
+      .mr-4
+        = t('manage.payments.outstanding')
+        %strong= hryvnias(@query.outstanding)
+      %div
+        = "#{t('manage.payments.refunds_due')}:"
+        = link_to @query.refunds_due, manage_payments_path(season_id: @query.season&.id, tournament_id: @query.tournament&.id, state: 'refund_due'), class: 'payments-refunds-due font-weight-bold'
+
+    - if @charges.any?
+      .table-responsive
+        %table.table.table-hover
+          %thead.thead-light
+            %tr
+              - %w[date manager tournament application amount state attempts].each do |column|
+                %th= t("manage.payments.#{column}")
+          %tbody= render partial: 'manage/payments/charge', collection: @charges
+      = paginate @charges
+    - else
+      %p.text-muted= t('manage.payments.empty')

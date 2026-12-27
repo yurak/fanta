@@ -90,7 +90,14 @@ RSpec.describe 'Welcome' do
 
   describe 'GET #fees' do
     before do
+      create(:tournament, name: 'Pricedcup', subscription_price: 777)
+      create(:tournament, name: 'Unpricedcup')
       get fees_path
+    end
+
+    it 'lists priced tournaments only', :aggregate_failures do
+      expect(response.body).to include('777').and include('Pricedcup')
+      expect(response.body).not_to include('Unpricedcup')
     end
 
     it { expect(response).to be_successful }

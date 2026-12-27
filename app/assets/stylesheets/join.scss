@@ -622,6 +622,131 @@
   }
 }
 
+.join-payment {
+  margin-bottom: 32px;
+
+  .join-submitted-price-row {
+    margin-bottom: 16px;
+  }
+
+  .join-payment-old-price {
+    font-size: 16px;
+    color: #847577;
+    margin-right: 8px;
+  }
+
+  .join-payment-note {
+    font-family: 'Nunito Bold';
+    font-size: 16px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    margin: 0 0 16px;
+  }
+}
+
+.join-payment-badge {
+  display: inline-block;
+  font-family: 'Nunito Bold';
+  font-size: 13px;
+  padding: 4px 12px;
+  border-radius: 20px;
+}
+
+.join-payment-paid,
+.join-payment-free {
+  background: #d4edda;
+  color: #155724;
+}
+
+.join-payment-unpaid,
+.join-payment-checking {
+  background: #fff3cd;
+  color: #856404;
+}
+
+.join-payment-failed,
+.join-payment-refund_due {
+  background: #f8d7da;
+  color: #721c24;
+}
+
+.join-payment-refunded {
+  background: #f0f0f0;
+  color: #5c5152;
+}
+
+.join-payment-questions {
+  font-size: 15px;
+  color: #261FFF;
+}
+
+.join-payment-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 16px 12px;
+  font-size: 15px;
+
+  a {
+    font-family: 'Nunito Bold';
+    color: #261FFF;
+  }
+}
+
+.join-payment-line-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.join-payment-line-amount {
+  font-family: 'Nunito Bold';
+  color: #181715;
+}
+
+.join-tournaments-list + .join-history {
+  margin-top: 40px;
+}
+
+.join-history-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #E5E6E4;
+
+  &:last-child {
+    border-bottom: 0;
+  }
+
+  .join-history-main {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .join-history-side {
+    flex-shrink: 0;
+    text-align: right;
+  }
+
+  .join-history-name,
+  .join-history-amount {
+    font-family: 'Nunito Bold';
+    font-size: 15px;
+    color: #181715;
+  }
+
+  .join-history-meta {
+    font-size: 13px;
+    color: #847577;
+    margin-top: 2px;
+  }
+
+  .join-payment-badge {
+    margin-top: 4px;
+  }
+}
+
 .join-submitted-steps-title {
   font-family: 'Nunito Bold';
   font-size: 15px;

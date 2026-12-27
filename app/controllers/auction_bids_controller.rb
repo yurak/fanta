@@ -22,7 +22,7 @@ class AuctionBidsController < ApplicationController
     return redirect_to leagues_path unless bid_owner?
 
     join = auction_bid.join
-    join&.pending!
+    Joins::Submitter.call(join) if join
     redirect_to auction_bid_path(auction_bid), notice: t('join.submitted')
   end
 
@@ -69,7 +69,7 @@ class AuctionBidsController < ApplicationController
     join = auction_bid.join
     return redirect_to(auction_bid_path(auction_bid)) unless join && auction_bid.reload.submitted?
 
-    join.pending!
+    Joins::Submitter.call(join)
     redirect_to join_path(join)
   end
 

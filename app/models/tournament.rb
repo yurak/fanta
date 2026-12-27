@@ -22,6 +22,7 @@ class Tournament < ApplicationRecord
 
   validates :name, presence: true
   validates :code, presence: true, uniqueness: true
+  validates :subscription_price, numericality: { only_integer: true, greater_than: 0 }, allow_nil: true
 
   scope :with_clubs, -> { joins(:clubs).where.not(clubs: { status: :archived }).distinct }
   scope :with_ec_clubs, -> { joins(:ec_clubs).where.not(clubs: { status: :archived }).distinct }

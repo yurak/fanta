@@ -26,7 +26,9 @@ Rails.application.routes.draw do
   get 'oferta',   to: 'welcome#oferta'
   get 'privacy',  to: 'welcome#privacy'
 
-  resources :joins, only: [:index, :show]
+  resources :joins, only: [:index, :show] do
+    resource :payment, only: [:create], controller: 'join_payments'
+  end
   resources :fanta_joins, only: [:create]
   resources :weekly_teams, only: [:show]
 
@@ -46,7 +48,11 @@ Rails.application.routes.draw do
         post :approve
         post :reject
       end
+      resource :charge, only: [:update], controller: 'join_charges' do
+        post :refund
+      end
     end
+    resources :payments, only: [:index]
 
     resources :players, only: [:index, :create, :show, :edit, :update] do
       member do
@@ -215,6 +221,9 @@ Rails.application.routes.draw do
     put 'team_order', to: 'team_order#update'
     namespace :sofascore do
       resources :matches, only: [:index, :create]
+    end
+    namespace :monobank do
+      resources :webhooks, only: [:create]
     end
     resources :seasons, only: [:index]
     resources :teams, only: [:show]

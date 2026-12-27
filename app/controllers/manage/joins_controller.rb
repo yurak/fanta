@@ -1,12 +1,14 @@
 module Manage
   class JoinsController < Manage::BaseController
-    TABS = %w[pending initial approved].freeze
+    PAYMENT_FILTERS = %w[paid unpaid].freeze
+    TABS = %w[pending initial approved rejected].freeze
 
     def index
       @tab = TABS.include?(params[:tab]) ? params[:tab] : TABS.first
       @tournament_id = params[:tournament_id].presence&.to_i
       @tournament_counts = tournament_counts
       @joins = joins_for_tab
+      @refunds_due = JoinCharge.refund_due.includes(:payments, join: %i[tournament user team]).order(:id)
     end
 
     def approve
@@ -26,14 +28,21 @@ module Manage
 
     def reject
       join.update!(status: :rejected)
+      withdraw_invoice
       redirect_to manage_joins_path(return_params), notice: t('manage.joins.rejected')
     end
 
     private
 
+    # Waits for an invoice that is being opened at this very moment, so it is withdrawn as well.
+    def withdraw_invoice
+      join.charge&.with_lock { JoinPayments::InvoiceCanceller.call(join.charge) }
+    end
+
     def return_params
       { tab: 'pending', tournament_id: params[:tournament_id].presence, page: params[:page].presence,
-        user_id: params[:user_id].presence, team_name: params[:team_name].presence }.compact
+        user_id: params[:user_id].presence, team_name: params[:team_name].presence,
+        payment: params[:payment].presence }.compact
     end
 
     def joins_for_tab
@@ -44,11 +53,11 @@ module Manage
 
     def base_scope_for_tab
       scope = Join.current_season.public_send(@tab)
-                  .includes(:tournament, team: { league: :season }, user: :user_profile)
+                  .includes(:tournament, charge: :payments, team: { league: :season }, user: :user_profile)
       case @tab
       when 'pending'
         scope.order('tournaments.id, joins.created_at ASC').references(:tournaments)
-      when 'initial'
+      when 'initial', 'rejected'
         scope.order(created_at: :asc)
       when 'approved'
         scope.order('tournaments.name, leagues.name').references(:tournaments, :leagues)
@@ -62,9 +71,17 @@ module Manage
 
     def apply_search(scope)
       scope = scope.where(user_id: params[:user_id]) if params[:user_id].present?
+      scope = filter_by_payment(scope)
       return scope if params[:team_name].blank?
 
       scope.where(team: Team.where('human_name ILIKE ?', "%#{params[:team_name]}%"))
+    end
+
+    def filter_by_payment(scope)
+      return scope if PAYMENT_FILTERS.exclude?(params[:payment])
+
+      paid = JoinCharge.paid.select(:join_id)
+      params[:payment] == 'paid' ? scope.where(id: paid) : scope.where.not(id: paid)
     end
 
     def join

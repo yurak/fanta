@@ -1,0 +1,20 @@
+- charge = join.charge
+- if charge
+  - state = charge_state(charge)
+  - badge = { paid: 'success', free: 'success', refund_due: 'danger', checking: 'info', refunded: 'secondary' }.fetch(state, 'warning')
+  %div
+    = hryvnias(charge.amount)
+    %span.badge{ class: "badge-#{badge}" }= t("join.payment.state.#{state}")
+  - unless charge.discount_none?
+    %small.text-muted= t("join.payment.discount.#{charge.discount_kind}", percent: charge.discount_percent)
+  - if charge.paid_manually?
+    %small.text-muted= t('manage.joins.charge.by_hand')
+- else
+  = '—'
+- if payment_tracked?(join) && !join.rejected? && !charge&.paid?
+  = form_tag(manage_join_charge_path(join), method: :patch, class: 'd-flex mt-1') do
+    - Manage::JoinChargesController::RETURN_PARAMS.each do |name|
+      = hidden_field_tag name, params[name], id: nil
+    = text_field_tag :amount, charge ? charge.amount.fdiv(JoinCharge::KOPECKS).to_s.delete_suffix('.0') : join.tournament.subscription_price, id: nil, inputmode: 'decimal', class: 'form-control form-control-sm mr-1', style: 'width: 80px;', 'aria-label': t('manage.joins.charge.amount')
+    = submit_tag t('manage.joins.charge.save'), name: nil, class: 'btn btn-sm btn-outline-primary mr-1'
+    = submit_tag t('manage.joins.charge.mark_paid'), name: 'mark_paid', class: 'btn btn-sm btn-outline-success', data: { confirm: t('manage.joins.charge.mark_paid_confirm') }

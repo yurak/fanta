@@ -1,5 +1,8 @@
 module ManageHelper
   TOURNAMENT_ICON_SIZE = 28
+  CHARGE_BADGES = {
+    paid: 'success', free: 'success', refund_due: 'danger', checking: 'info', refunded: 'secondary', unpaid: 'warning'
+  }.freeze
 
   def manage_tournament_icon(tournament)
     return '—' unless tournament
@@ -8,12 +11,18 @@ module ManageHelper
                                     title: tournament.name, alt: tournament.name)
   end
 
+  def charge_badge(charge)
+    state = charge_state(charge)
+    tag.span(t("join.payment.state.#{state}"), class: "badge badge-#{CHARGE_BADGES.fetch(state)}")
+  end
+
   # Shared nav items for the manage section.
   # Each item: [controller_path, url, icon, label_key]
   def manage_nav_items
     [
       ['manage/tournament_rounds', manage_tournament_rounds_path, 'icons/round/round.svg', 'manage.nav.tournament_rounds'],
       ['manage/joins', manage_joins_path, 'icons/round/join.svg', 'manage.nav.joins'],
+      ['manage/payments', manage_payments_path, 'icons/round/payments.svg', 'manage.nav.payments'],
       ['manage/users', manage_users_path, 'icons/round/users.svg', 'manage.nav.users'],
       ['manage/user_logos', manage_user_logos_path, 'icons/round/image.svg', 'manage.nav.user_logos'],
       ['manage/teams', manage_teams_path, 'icons/round/teams.svg', 'manage.nav.teams'],

@@ -144,6 +144,123 @@ RSpec.describe 'Joins' do
           expect(controller.instance_variable_get(:@user_joins)).not_to include(approved_join)
         end
       end
+
+      describe 'the payments block' do
+        let(:past_season) { create(:season, start_year: 2023, end_year: 2024) }
+        let(:current_season) { create(:season, start_year: 2024, end_year: 2025) }
+        let(:england) { create(:tournament, name: 'England') }
+        let(:page) { response.parsed_body }
+        let(:rows) { page.css('.join-history-item').map { |row| row.text.squish } }
+
+        before do
+          allow(Monobank).to receive(:enabled?).and_return(false)
+          past_season
+          current_season
+        end
+
+        def label(key)
+          I18n.t("join.payment.#{key}", locale: user.locale)
+        end
+
+        def join_of(owner, status, season: current_season, tournament: england)
+          create(:join, status, user: owner, tournament: tournament, season: season)
+        end
+
+        def pay_for_new_tournament(season)
+          charge = create(:join_charge, :paid, join: join_of(user, :approved, season: season, tournament: create(:tournament)))
+          create(:join_payment, join_charge: charge, status: :success)
+        end
+
+        def count_queries(&)
+          queries = 0
+          counter = ->(*, payload) { queries += 1 unless payload[:name] == 'SCHEMA' }
+          ActiveSupport::Notifications.subscribed(counter, 'sql.active_record', &)
+          queries
+        end
+
+        it 'is absent without payments', :aggregate_failures do
+          create(:join_charge, join: join_of(user, :pending))
+          get joins_path
+
+          expect(page.css('.join-history')).to be_empty
+          expect(response.body).not_to include(label('history.title'))
+        end
+
+        context 'with payments in two seasons' do
+          before do
+            create(:join_charge, :paid, join: join_of(user, :approved), amount: 30_000, paid_at: Time.utc(2024, 9, 2, 12))
+            create(:join_charge, :paid, join: join_of(user, :approved, season: past_season), paid_at: Time.utc(2023, 9, 2, 12))
+            get joins_path
+          end
+
+          it { expect(page.css('.join-history .join-card-title').text).to eq(label('history.title')) }
+
+          it 'shows both, the newest first' do
+            expect(rows).to eq(["England 2024/2025 · 02/09/24 300 ₴ #{label('state.paid')}",
+                                "England 2023/2024 · 02/09/23 600 ₴ #{label('state.paid')}"])
+          end
+        end
+
+        it 'never shows payments of somebody else' do
+          create(:join_charge, :paid, join: join_of(create(:user), :approved))
+          get joins_path
+
+          expect(rows).to be_empty
+        end
+
+        it 'tells a rejected manager that the money is coming back', :aggregate_failures do
+          create(:join_charge, :paid_manually, join: join_of(user, :rejected))
+          get joins_path
+
+          expect(rows).to contain_exactly(a_string_ending_with("600 ₴ #{label('history.refund_due')}"))
+          expect(rows.first).not_to include(label('state.refund_due'))
+        end
+
+        context 'with a declined and a successful attempt' do
+          before do
+            charge = create(:join_charge, :paid, join: join_of(user, :approved))
+            create(:join_payment, join_charge: charge, invoice_id: 'declined-1', status: :failure, failure_reason: 'No funds')
+            create(:join_payment, join_charge: charge, invoice_id: 'settled-1', status: :success)
+            get joins_path
+          end
+
+          it { expect(rows.size).to eq(1) }
+          it { expect(response.body).not_to match(/declined-1|settled-1|No funds/) }
+          it { expect(page.css('.join-history a')).to be_empty }
+        end
+
+        it 'shares the column with the applications', :aggregate_failures do
+          create(:join_charge, :paid, join: join_of(user, :pending))
+          get joins_path
+
+          expect(page.css('.join-content-grid > .join-col').size).to eq(2)
+          expect(page.css('.join-col:first-child > .join-tournaments-list + .join-history')).to be_one
+          expect(page.css('.join-payment-line').text.squish).to eq("600 ₴ #{label('state.paid')}")
+        end
+
+        it 'has the column to itself without applications', :aggregate_failures do
+          create(:join_charge, :paid, join: join_of(user, :approved))
+          get joins_path
+
+          expect(page.css('.join-content-grid > .join-col').size).to eq(2)
+          expect(page.css('.join-col:first-child > *').pluck('class')).to eq(['join-history'])
+        end
+
+        context 'with one payment already shown' do
+          before do
+            pay_for_new_tournament(current_season)
+            get joins_path
+          end
+
+          it 'takes no more queries for more payments', :aggregate_failures do
+            single = count_queries { get joins_path }
+            [past_season, past_season, current_season].each { |season| pay_for_new_tournament(season) }
+
+            expect(count_queries { get joins_path }).to eq(single)
+            expect(rows.size).to eq(4)
+          end
+        end
+      end
     end
   end
 

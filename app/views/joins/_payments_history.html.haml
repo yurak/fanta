@@ -1,0 +1,11 @@
+.join-history
+  .join-card-header
+    %h2.join-card-title= t('join.payment.history.title')
+  - charges.each do |charge|
+    .join-history-item
+      .join-history-main
+        .join-history-name= charge.join.tournament.name
+        .join-history-meta= [charge.join.season.display_name, local_time(charge.paid_at, '%d/%m/%y')].compact.join(' · ')
+      .join-history-side
+        .join-history-amount= history_amount(charge)
+        = payment_badge(charge)

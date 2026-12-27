@@ -207,37 +207,12 @@ lower-risk early wins; the write-critical/real-time ones (lineup, auction) booke
   across them, and the `nat2`/`nat4` tails come from one manager playing a tournament in several
   leagues, not from a collision bug. `cl` is likewise shared by Champions League and Club World Cup.
 
-- **Participation fees through Monobank acquiring** — today money never touches the app. The fees
-  page (`app/views/welcome/fees.html.haml`) quotes 600 ₴ per Mantra league and 500 ₴ for the second
-  tier, and that is the whole of it: there is no balance, no transaction and no `paid` flag anywhere
-  in the schema. (The one `fee` column is `club_transfers.fee`, a Transfermarkt string like
-  "€5.00m" — unrelated.) What records a paying manager is `joins.status`: `AuctionBidsController`
-  moves the join `initial → pending` when he bids, and an admin then flips it to `approved` by hand
-  in `Manage::JoinsController#approve`, after checking the transfer in his own banking app. So this
-  is not "add a payment button" — it is giving the app the ledger it has never had. Three parts, in
-  this order:
-  1. **The ledger.** A row per movement (charge, payment, refund, discount, bonus) with the balance
-     *derived* from them — never a mutable `users.balance` column, or the first webhook that fails
-     halfway desynchronises the two with no way to tell which side is right. A join counts as paid
-     when its charge is covered, so the money model hangs off `Join`, not off `User` alone (a user
-     plays several leagues per season, and `Join` is already scoped per tournament per season).
-  2. **Acquiring.** Monobank's merchant API (`api.monobank.ua/api/merchant/invoice/create`) plus its
-     webhook. The traps are the ordinary ones and every one of them is ours to get right: verify the
-     `X-Sign` header against the key from the pubkey endpoint, because an unverified webhook is an
-     open "mark me paid" endpoint; make it idempotent, because Monobank retries and a double credit
-     is real money; and poll invoice status as well, because a webhook that never arrives must not
-     leave a paying manager unapproved. The token goes in credentials — see what the AppSignal key
-     cost us by sitting in a tracked file.
-  3. **Discounts.** The fees page already promises three, and they stack: −50 % for a newcomer who
-     has not played a full season, −50 ₴ for each friend brought in who paid for at least one
-     league, −50 ₴ for each additional league. None of it is modelled — there is no referral column
-     on `users` at all — so the invite link, how a referral is attributed and in what order the
-     three combine all have to be decided before a price can even be computed. Expect this part,
-     not the acquiring, to take the longest.
-
-  `Manage::JoinsController#approve` then becomes automatic once a join is covered, with the manual
-  button kept for cash and for the cases that always turn up. Note the fees page is also the one
-  that falls over on a missing tournament logo, so it is already load-bearing.
+- **Participation fees, second step** — online payment through monobank is in place (one `JoinCharge`
+  per join, see `docs/superpowers/specs/2026-12-24-league-subscription-payments-design.md`). Left out
+  of it on purpose: coupons (another `discount_kind`), −50 ₴ for a friend brought in (there is no
+  referral column on `users`, so attribution has to be decided first), −50 ₴ for each additional
+  league, reminders and expiry of unpaid applications, refunds from our own UI, paid fanta leagues,
+  and approving a paid join without an admin.
 
 - **Player statuses** (injury / suspension / doubtful) shown when setting a lineup.
 - **Break a tied auction bid by league position** — on the intermediate auctions (everything after

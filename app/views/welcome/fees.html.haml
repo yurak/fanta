@@ -18,126 +18,23 @@
           .fees-desc-p= t('welcome.fee.paragraph2')
           .fees-desc-p= t('welcome.fee.paragraph3')
       .fees-types-section
-        .fees-item
-          .fees-type
-            .type-desc
-              .type-number= "#{t('welcome.fee.type')} #1"
-              .type-value
-                .type-value-number 600
-                .type-value-uah ₴
-              .type-per= t('welcome.fee.per_league')
-              .type-play.grey-btn= link_to t('welcome.fee.play_now'), (user_signed_in? ? joins_path : new_user_registration_path)
-          .type-list
-            .type-league
-              .type-league-icon= image_tag('tournaments/england.png')
-              .type-league-data
-                .type-league-name= t('welcome.fee.tournament.england')
-                .type-league-type.right Mantra
-                -#.type-league-country= t('welcome.fee.country.england')
-            .type-league
-              .type-league-icon= image_tag('tournaments/italy.png')
-              .type-league-data
-                .type-league-name= t('welcome.fee.tournament.italy')
-                .type-league-type.right Mantra
-                -#.type-league-country= t('welcome.fee.country.italy')
-            .type-league
-              .type-league-icon= image_tag('tournaments/germany.png')
-              .type-league-data
-                .type-league-name= t('welcome.fee.tournament.germany')
-                .type-league-type.right Mantra
-                -#.type-league-country= t('welcome.fee.country.germany')
-            .type-league
-              .type-league-icon= image_tag('tournaments/spain.png')
-              .type-league-data
-                .type-league-name= t('welcome.fee.tournament.spain')
-                .type-league-type.right Mantra
-                -#.type-league-country= t('welcome.fee.country.spain')
-        .fees-item.fees-item-green
-          .fees-type
-            .type-desc
-              .type-number= "#{t('welcome.fee.type')} #2"
-              .type-value
-                .type-value-number 500
-                .type-value-uah ₴
-              .type-per= t('welcome.fee.per_league')
-              .type-play.grey-btn= link_to t('welcome.fee.play_now'), (user_signed_in? ? joins_path : new_user_registration_path)
-          .type-list.type-list-double
-            .type-league
-              .type-league-icon= image_tag('tournaments/france.png')
-              .type-league-data
-                .type-league-name= t('welcome.fee.tournament.france')
-                .type-league-type.right Mantra
-                -#.type-league-country= t('welcome.fee.country.france')
-            .type-league
-              .type-league-icon= image_tag('tournaments/britain.png')
-              .type-league-data
-                .type-league-name= t('welcome.fee.tournament.england_2')
-                .type-league-type.right Mantra
-                -#.type-league-country= t('welcome.fee.country.england')
-            .type-league
-              .type-league-icon= image_tag('tournaments/netherlands.png')
-              .type-league-data
-                .type-league-name= t('welcome.fee.tournament.netherlands')
-                .type-league-type.right Mantra
-                -#.type-league-country= t('welcome.fee.country.netherlands')
-            .type-league
-              .type-league-icon= image_tag('tournaments/belgium.png')
-              .type-league-data
-                .type-league-name= t('welcome.fee.tournament.belgium')
-                .type-league-type.right Mantra
-                -#.type-league-country= t('welcome.fee.country.belgium')
-            .type-league
-              .type-league-icon= image_tag('tournaments/portugal.png')
-              .type-league-data
-                .type-league-name= t('welcome.fee.tournament.portugal')
-                .type-league-type.right Mantra
-                -#.type-league-country= t('welcome.fee.country.portugal')
-            .type-league
-              .type-league-icon= image_tag('tournaments/usa.png')
-              .type-league-data
-                .type-league-name= t('welcome.fee.tournament.usa')
-                .type-league-type.right Mantra
-            .type-league
-              .type-league-icon= image_tag('tournaments/poland.png')
-              .type-league-data
-                .type-league-name= t('welcome.fee.tournament.poland')
-                .type-league-type.right Mantra
-                -#.type-league-country= t('welcome.fee.country.poland')
-            .type-league
-              .type-league-icon= image_tag('tournaments/brazil.png')
-              .type-league-data
-                .type-league-name= t('welcome.fee.tournament.brazil')
-                .type-league-type.right Mantra
-            .type-league
-              .type-league-icon= image_tag('tournaments/turkey.png')
-              .type-league-data
-                .type-league-name= t('welcome.fee.tournament.turkey')
-                .type-league-type.right Mantra
-            .type-league
-              .type-league-icon= image_tag('tournaments/england_3.png')
-              .type-league-data
-                .type-league-name= t('welcome.fee.tournament.england_3')
-                .type-league-type.right Mantra
-            .type-league
-              .type-league-icon= image_tag('tournaments/saudi.png')
-              .type-league-data
-                .type-league-name= t('welcome.fee.tournament.saudi')
-                .type-league-type.right Mantra
-            .type-league
-              .type-league-icon= image_tag('tournaments/euro.png')
-              .type-league-data
-                .type-league-name= t('welcome.fee.tournament.europe')
-                .type-league-type.right Fanta
-        -#.fees-item.fees-item-violet
-        -#  .fees-type
-        -#    .type-desc
-        -#      .type-number= "#{t('welcome.fee.type')} #3"
-        -#      .type-value
-        -#        .type-value-number 200
-        -#        .type-value-uah ₴
-        -#      .type-per= t('welcome.fee.per_league')
-        -#      .type-play.grey-btn= link_to t('welcome.fee.play_now'), new_user_registration_path
-        -#  .type-list
+        - @fees.each_with_index do |(price, tournaments), index|
+          .fees-item{ class: ('fees-item-green' if index.positive?) }
+            .fees-type
+              .type-desc
+                .type-number= "#{t('welcome.fee.type')} ##{index + 1}"
+                .type-value
+                  .type-value-number= price
+                  .type-value-uah ₴
+                .type-per= t('welcome.fee.per_league')
+                .type-play.grey-btn= link_to t('welcome.fee.play_now'), (user_signed_in? ? joins_path : new_user_registration_path)
+            .type-list{ class: ('type-list-double' if tournaments.size > 4) }
+              - tournaments.each do |tournament|
+                .type-league
+                  .type-league-icon= image_tag(tournament.logo_path)
+                  .type-league-data
+                    .type-league-name= t("welcome.fee.tournament.#{tournament.code}", default: tournament.name)
+                    .type-league-type.right= tournament.mode.capitalize
 
       .fees-discounts
         .fees-discounts-title= t('welcome.fee.discounts')
