@@ -763,7 +763,8 @@ the controller. Caching `standings/_table` leaves every one of those bytes on th
 **`results` is the expensive one, and width is why.** At **1313 bytes per row across 18 columns** it
 is six times `teams` (239 B) and fourteen times `tours` (95 B). 6.36 bn rows over 209 days at that
 width is **≈40 GB/day — about a third of the entire cross-AZ transfer, from a single `SELECT *`
-answering `.any?`.**
+answering `.any?`.** That estimate turned out to be **half** the real figure, for the reason given
+just below: a 209-day average is history, and traffic had grown. Measured: ≈87 GB/day.
 
 Also worth a look: `SELECT clubs.* WHERE clubs.reserve_club_ids != $1` returns **350 of the 448
 clubs, 2.7 M times** (~13 k/day). That is the 136 sequential scans per minute visible in
@@ -775,17 +776,63 @@ window. A two-minute delta of `pg_stat_user_tables` on 2026-12-23 put `tournamen
 **16× below** its 209-day average. A snapshot of the top 60 statements is kept at
 `docs_local/pss_snapshot_20261223.json`; diff against it rather than quoting the totals.
 
-**Confirmed 2026-12-24.** `:results` came out of `preload_nav_teams` and deployed to production at
-12:26. One hour later, with a control that proves the method:
+**Measured 2026-12-27. The saving is ≈100 GB/day, not the ≈45 GB/day predicted.** The fix shipped
+in two releases, which is what makes it possible to price each half separately:
 
-| | calls since the deploy |
-|---|---|
-| `SELECT teams.* WHERE league_id IN (…)` — left in place | **7,443** |
-| `SELECT results.* WHERE league_id IN (…)` — removed | **no entry at all** |
+| release | change | deployed |
+|---|---|---|
+| `20261224122609` | `:results` out of `preload_nav_teams` | 2026-12-24 12:26 |
+| `20261225203033` (`0dbe7e7`) | the league's `:teams` out as well | 2026-12-25 20:30 |
 
-The statement is not merely slower or rarer; it stopped existing. At its historical rate — 20.8 M
-calls over 209 days, 307 rows each, 1313 bytes a row — that is **≈40 GB/day off the wire**, and the
-cross-AZ line in `docs_local/AWS_COSTS.md` should fall with it.
+Note the release names: the working tree carried the `:results` edit a day before `0dbe7e7`
+committed it, so `REVISION` does **not** identify which release changed behaviour. Read the
+deployed `application_controller.rb` under `releases/*/`, not the SHA.
+
+RDS `NetworkTransmitThroughput` for `mantra-production`, over the same hours of day (13:00–20:00
+UTC) so that neither the evening peak nor the Christmas lull is being compared against itself.
+`NetworkReceiveThroughput` — the queries going *in* — is the control, and it is flat:
+
+| date | state | out | in | out per in |
+|---|---|---:|---:|---:|
+| 2026-12-22 | both preloads | 2.13 MB/s | 0.059 MB/s | 36.0× |
+| 2026-12-23 | both preloads | 1.76 MB/s | 0.058 MB/s | 30.3× |
+| 2026-12-25 | `:results` gone | 0.65 MB/s | 0.050 MB/s | 13.0× |
+| 2026-12-26 | both gone | 0.59 MB/s | 0.058 MB/s | 10.2× |
+
+Inbound traffic on 12-23 and 12-26 is identical to three decimals, so the outbound figures need no
+correction at all: **1.76 → 0.59 MB/s, −101 GB/day**, amplification cut from 30× to 10×. Splitting
+it on the 12-25 row gives **≈ −87 GB/day for `:results`** and **≈ −14 GB/day for `:teams`**. Against
+a Nov cross-AZ line of $38.34, that is ≈$30/month — though the 12-29 cutover into `eu-west-1a`
+takes the whole line to zero regardless.
+
+**A second instrument agrees, which is why this is worth believing.** The statement's own row
+counter moved 43,225,827 rows between the 12-23 snapshot and 12-27; essentially all of that
+predates the 12-24 deploy, i.e. 0.707 days, giving 61.1 M rows/day × 1313 B = **80.3 GB/day**.
+Bytes on the wire and rows in `pg_stat_statements` were counted independently and land within 8%
+of each other.
+
+**What the statement does now.** A 17.7-minute delta on 2026-12-27, two controls first:
+
+| statement | +calls |
+|---|---:|
+| `BEGIN` — control, cannot stand still on a live site | **3,112** |
+| `SELECT tours.* WHERE league_id IN (…)` — control, same preload, left in place | **1,995** |
+| `SELECT teams.* WHERE league_id IN (…)` — removed | **0** |
+| `SELECT results.* WHERE league_id IN (…)` — removed | **2** |
+
+`teams` stopped dead. `results` is down from ≈190 k calls/day to **163 a day, a 99.9% cut** — but
+it did not stop, and the earlier note here claiming "no entry at all" was an artefact of matching
+on a freshly created `queryid`. The original entry is still there with `stats_since` of
+2026-05-28, and still moves.
+
+**The residual has a name, and it is the same bug one floor up.**
+`Api::LeaguesController#filtered_leagues` preloads `:results` for every league in the list, and
+`LeagueBaseSerializer#results` returns `nil` unless `instance_options[:results]` is set — which
+`#index` never sets. The only consumer is `league_link`’s `league.results.any?`: full rows for a
+boolean again. Those 2 calls carried 4,036 rows, **2,018 rows per call** against the nav’s 307,
+because this one widens the `IN` list to a whole season of leagues at once. It is also on a
+`skip_before_action :authenticate_user!` endpoint, so anonymous visitors pay for it too. The same
+`distinct.pluck(:league_id)` fix applies.
 
 **Two traps cost four attempts at this measurement, and both produce confident nonsense.**
 

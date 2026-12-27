@@ -181,9 +181,9 @@ RSpec.configure do |config|
               id: { type: :integer, example: 123 },
               appearances: { type: :integer, example: 36 },
               avatar_path: { type: :string, example: 'https://aws.com/assets/path/kit.png' },
-              average_base_score: { type: :float, example: 7.65 },
-              average_price: { type: :float, example: 33.3 },
-              average_total_score: { type: :float, example: 7.89 },
+              average_base_score: { example: '7.65' },
+              average_price: { type: :float, example: 33.3, nullable: true },
+              average_total_score: { example: '7.89' },
               club: { '$ref' => '#/components/schemas/club' },
               first_name: { type: :string, example: 'David', nullable: true },
               league_price: { type: :integer, example: 25, nullable: true },
@@ -280,6 +280,21 @@ RSpec.configure do |config|
             },
             required: %w[id]
           },
+          page_meta: {
+            type: :object,
+            properties: {
+              per_page: { type: :integer, example: 100 },
+              total_pages: { type: :integer, example: 194 },
+              current_page: { type: :integer, example: 1 }
+            }
+          },
+          list_meta: {
+            type: :object,
+            properties: {
+              size: { type: :integer, example: 19_366, description: 'total records' },
+              page: { '$ref' => '#/components/schemas/page_meta' }
+            }
+          },
           player_base: {
             type: :object,
             properties: {
@@ -287,14 +302,15 @@ RSpec.configure do |config|
               appearances: { type: :integer, example: 33 },
               appearances_max: { type: :integer, example: 38 },
               avatar_path: { type: :string, example: 'https://aws.com/assets/path/kit.png' },
-              average_base_score: { type: :float, example: 7.65 },
-              average_price: { type: :float, example: 33.3 },
-              average_total_score: { type: :float, example: 7.89 },
+              average_base_score: { example: '7.65' },
+              average_price: { type: :float, example: 33.3, nullable: true },
+              average_total_score: { example: '7.89' },
               club: { '$ref' => '#/components/schemas/club' },
               first_name: { type: :string, example: 'David', nullable: true },
               league_price: { type: :integer, example: 25, nullable: true },
               league_team_logo: { type: :string, example: 'https://aws.com/assets/path/team.png', nullable: true },
               name: { type: :string, example: 'Beckham' },
+              newbie: { type: :boolean, example: false },
               position_classic_arr: { type: :array, items: { type: :string, example: 'RB' }, example: %w[RB WB] },
               position_ital_arr: { type: :array, items: { type: :string, example: 'Dd' }, example: %w[Dd E] },
               teams_count: { type: :integer, example: 13 },
@@ -314,6 +330,7 @@ RSpec.configure do |config|
                 type: :array,
                 items: {
                   type: :object,
+                  nullable: true,
                   properties: {
                     pos: { type: :integer, example: 5, description: 'position' },
                     p: { type: :integer, example: 33, description: 'points' },

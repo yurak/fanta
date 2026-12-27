@@ -437,6 +437,8 @@ paths:
                               type: integer
                             name:
                               type: string
+                            mode:
+                              type: string
                             logo:
                               type: string
                             path:
@@ -447,6 +449,8 @@ paths:
                             id:
                               type: integer
                             name:
+                              type: string
+                            code:
                               type: string
                             logo:
                               type: string
@@ -467,6 +471,38 @@ paths:
                               type: boolean
                             path:
                               type: string
+                        match:
+                          type: object
+                          nullable: true
+                          properties:
+                            opponent:
+                              type: object
+                              nullable: true
+                              properties:
+                                name:
+                                  type: string
+                                code:
+                                  type: string
+                                logo:
+                                  type: string
+                            my_score:
+                              type: number
+                              nullable: true
+                            my_goals:
+                              type: integer
+                              nullable: true
+                            opponent_score:
+                              type: number
+                              nullable: true
+                            opponent_goals:
+                              type: integer
+                              nullable: true
+                            position:
+                              type: integer
+                              nullable: true
+                            path:
+                              type: string
+                              nullable: true
                         auction:
                           type: object
                           nullable: true
@@ -579,6 +615,19 @@ paths:
         required: false
         schema:
           type: integer
+      - name: page
+        in: query
+        type: object
+        required: false
+        schema:
+          type: object
+          properties:
+            number:
+              type: integer
+              example: 1
+            size:
+              type: integer
+              example: 20
       responses:
         '200':
           description: Success
@@ -597,7 +646,7 @@ paths:
                       size:
                         type: integer
                       page:
-                        type: object
+                        "$ref": "#/components/schemas/page_meta"
                       current_user:
                         "$ref": "#/components/schemas/leaderboard_entry"
                         nullable: true
@@ -752,6 +801,9 @@ paths:
               example:
               - RB
               - WB
+            season_id:
+              type: integer
+              example: 8
             team_id:
               type: array
               items:
@@ -839,6 +891,8 @@ paths:
                     type: array
                     items:
                       "$ref": "#/components/schemas/player_base"
+                  meta:
+                    "$ref": "#/components/schemas/list_meta"
   "/api/players/{id}":
     parameters:
     - name: id
@@ -942,6 +996,93 @@ paths:
                     type: array
                     items:
                       "$ref": "#/components/schemas/season"
+  "/api/team_order":
+    get:
+      summary: the manager leagues, in the order he arranged them
+      tags:
+      - TeamOrder
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                        team_name:
+                          type: string
+                        league_name:
+                          type: string
+                          nullable: true
+                        league_type:
+                          type: string
+                          nullable: true
+                        logo:
+                          type: string
+                        tournament_logo:
+                          type: string
+                          nullable: true
+                        tournament_name:
+                          type: string
+                          nullable: true
+                  meta:
+                    type: object
+                    properties:
+                      back_path:
+                        type: string
+    put:
+      summary: save the order
+      tags:
+      - TeamOrder
+      parameters: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                        team_name:
+                          type: string
+                        league_name:
+                          type: string
+                          nullable: true
+                        league_type:
+                          type: string
+                          nullable: true
+                        logo:
+                          type: string
+                        tournament_logo:
+                          type: string
+                          nullable: true
+                        tournament_name:
+                          type: string
+                          nullable: true
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                team_ids:
+                  type: array
+                  items:
+                    type: integer
   "/api/leagues/{league_id}/teams":
     parameters:
     - name: league_id
@@ -1551,14 +1692,13 @@ components:
           type: string
           example: https://aws.com/assets/path/kit.png
         average_base_score:
-          type: float
-          example: 7.65
+          example: '7.65'
         average_price:
           type: float
           example: 33.3
+          nullable: true
         average_total_score:
-          type: float
-          example: 7.89
+          example: '7.89'
         club:
           "$ref": "#/components/schemas/club"
         first_name:
@@ -1815,6 +1955,27 @@ components:
             "$ref": "#/components/schemas/player_season_stat"
       required:
       - id
+    page_meta:
+      type: object
+      properties:
+        per_page:
+          type: integer
+          example: 100
+        total_pages:
+          type: integer
+          example: 194
+        current_page:
+          type: integer
+          example: 1
+    list_meta:
+      type: object
+      properties:
+        size:
+          type: integer
+          example: 19366
+          description: total records
+        page:
+          "$ref": "#/components/schemas/page_meta"
     player_base:
       type: object
       properties:
@@ -1831,14 +1992,13 @@ components:
           type: string
           example: https://aws.com/assets/path/kit.png
         average_base_score:
-          type: float
-          example: 7.65
+          example: '7.65'
         average_price:
           type: float
           example: 33.3
+          nullable: true
         average_total_score:
-          type: float
-          example: 7.89
+          example: '7.89'
         club:
           "$ref": "#/components/schemas/club"
         first_name:
@@ -1856,6 +2016,9 @@ components:
         name:
           type: string
           example: Beckham
+        newbie:
+          type: boolean
+          example: false
         position_classic_arr:
           type: array
           items:
@@ -1910,6 +2073,7 @@ components:
           type: array
           items:
             type: object
+            nullable: true
             properties:
               pos:
                 type: integer

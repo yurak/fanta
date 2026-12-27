@@ -18,6 +18,13 @@ RSpec.describe 'Leaderboard' do
       parameter name: :tournament_id, in: :query, required: false, schema: { type: :integer }
       parameter name: :include_newbies, in: :query, required: false, schema: { type: :boolean }
       parameter name: :min_matches, in: :query, required: false, schema: { type: :integer }
+      parameter name: :page, in: :query, type: :object, required: false, schema: {
+        type: :object,
+        properties: {
+          number: { type: :integer, example: 1 },
+          size: { type: :integer, example: 20 }
+        }
+      }
 
       let(:metric) { 'win_rate' }
       let(:tournament_id) { nil }
@@ -34,7 +41,7 @@ RSpec.describe 'Leaderboard' do
                    type: :object,
                    properties: {
                      size: { type: :integer },
-                     page: { type: :object },
+                     page: { '$ref' => '#/components/schemas/page_meta' },
                      current_user: { '$ref' => '#/components/schemas/leaderboard_entry', nullable: true }
                    }
                  }
