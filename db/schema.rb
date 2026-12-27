@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_23_200000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -319,6 +319,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_200000) do
     t.index ["status"], name: "index_notifications_on_status"
     t.index ["team_id", "notifiable_type", "notifiable_id", "kind"], name: "index_notifications_on_team_notifiable_and_kind", unique: true
     t.index ["team_id"], name: "index_notifications_on_team_id"
+  end
+
+  create_table "player_absences", force: :cascade do |t|
+    t.bigint "player_id", null: false
+    t.integer "kind", default: 0, null: false
+    t.string "expected_return", default: "", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["player_id"], name: "index_player_absences_on_player_id", unique: true
   end
 
   create_table "player_bids", force: :cascade do |t|
@@ -813,6 +822,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_200000) do
   add_foreign_key "national_matches", "tournament_rounds"
   add_foreign_key "national_teams", "tournaments"
   add_foreign_key "notifications", "teams"
+  add_foreign_key "player_absences", "players"
   add_foreign_key "player_bids", "auction_bids"
   add_foreign_key "player_bids", "players"
   add_foreign_key "player_requests", "players"

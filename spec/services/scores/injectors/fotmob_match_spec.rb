@@ -323,6 +323,57 @@ RSpec.describe Scores::Injectors::FotmobMatch do
     end
   end
 
+  describe '#call storing absences' do
+    let(:run_mode) { :schedule }
+    let(:injector) { described_class.new(match, run_mode: run_mode) }
+    let!(:player) { create(:player, club: match.host_club, fotmob_id: 123) }
+    let(:match_data) do
+      {
+        'general' => { 'leagueRoundName' => round_name },
+        'header' => { 'status' => finished_status },
+        'content' => {
+          'lineup' => {
+            'homeTeam' => { 'id' => 1, 'unavailable' => [{ 'id' => 123, 'unavailability' => { 'type' => 'injury' } }] },
+            'awayTeam' => { 'id' => 2 }
+          }
+        }
+      }
+    end
+    let(:round_name) { match.tournament_round.number.to_s }
+
+    before { injector.call }
+
+    context 'when run_mode is :schedule' do
+      it 'stores the absence' do
+        expect(player.reload.player_absence).to be_injury
+      end
+    end
+
+    context 'when the fetched data belongs to a different round' do
+      let(:round_name) { (match.tournament_round.number + 1).to_s }
+
+      it 'stores nothing' do
+        expect(player.reload.player_absence).to be_nil
+      end
+    end
+
+    context 'when run_mode is :live' do
+      let(:run_mode) { :live }
+
+      it 'stores nothing' do
+        expect(player.reload.player_absence).to be_nil
+      end
+    end
+
+    context 'when run_mode is :final' do
+      let(:run_mode) { :final }
+
+      it 'stores nothing' do
+        expect(player.reload.player_absence).to be_nil
+      end
+    end
+  end
+
   describe '#correct_round?' do
     subject { injector.send(:correct_round?) }
 

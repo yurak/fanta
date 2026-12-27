@@ -15,6 +15,7 @@ class Player < ApplicationRecord
   has_many :transfers, dependent: :destroy
   has_many :club_transfers, dependent: :destroy
   has_many :wishlist_players, dependent: :destroy
+  has_one :player_absence, dependent: :destroy
 
   include SeasonStats
 
