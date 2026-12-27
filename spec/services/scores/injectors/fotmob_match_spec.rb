@@ -325,6 +325,7 @@ RSpec.describe Scores::Injectors::FotmobMatch do
 
   describe '#call storing absences' do
     let(:run_mode) { :schedule }
+    let(:finished_status) { { 'started' => false, 'finished' => false } }
     let(:injector) { described_class.new(match, run_mode: run_mode) }
     let!(:player) { create(:player, club: match.host_club, fotmob_id: 123) }
     let(:match_data) do
@@ -346,6 +347,29 @@ RSpec.describe Scores::Injectors::FotmobMatch do
     context 'when run_mode is :schedule' do
       it 'stores the absence' do
         expect(player.reload.player_absence).to be_injury
+      end
+    end
+
+    context 'when the match has started' do
+      let(:finished_status) { { 'started' => true, 'finished' => false, 'scoreStr' => '0 - 0' } }
+
+      it 'stores nothing' do
+        expect(player.reload.player_absence).to be_nil
+      end
+    end
+
+    context 'with a national tournament' do
+      let(:match) do
+        tournament = create(:tournament, :with_national_teams)
+        create(:national_match, page_url: '/matches/x/1#2',
+                                tournament_round: create(:tournament_round, tournament: tournament),
+                                host_team: tournament.national_teams.first,
+                                guest_team: tournament.national_teams.second)
+      end
+      let!(:player) { create(:player, fotmob_id: 123) }
+
+      it 'stores nothing' do
+        expect(player.reload.player_absence).to be_nil
       end
     end
 

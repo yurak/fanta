@@ -25,7 +25,7 @@ module Scores
       end
 
       def sync_absences
-        return if match.tournament_round.tournament.national? || !correct_round?
+        return if match.tournament_round.tournament.national? || status['started'] || !correct_round?
 
         PlayerAbsences::Syncer.call(match, match_data.dig('content', 'lineup'))
       end
