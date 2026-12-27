@@ -27,14 +27,14 @@ First release is for admins on their own teams. Opening it to everybody is a lat
   match at once: players of either club who are no longer listed lose their row. No lineup block, or a
   missing side, means "no data" and changes nothing.
 - **Assistant tab** on the team page, after Transfers. It lists the squad's absentees without calling
-  the LLM, with the date they were last checked, then a question box, then the last five questions for the
-  next tour, newest first.
+  the LLM, with the date they were last checked, then a question box, then the last five questions for that
+  tour, newest first. The tour is the open one, or the next inactive one when the current tour is locked.
 - **A question** is saved as pending and answered by a background job; the page polls until it is
   answered or failed. A question still pending after 5 minutes reads as failed (the in-process job
   queue loses jobs on a restart).
 - **Limits:** question 3..500 characters; 20 questions per user per rolling 24 hours; one pending
   question per team at a time.
-- **Answer:** text in the manager's language, optionally a formation with 11 players, and risks. If the
+- **Answer:** text in the language of the question (the manager's locale when unclear), optionally a formation with 11 players, and risks. If the
   question does not call for a full lineup, the lineup is empty.
 - **Verification:** formation exists; each of its slots filled exactly once; every player belongs to the
   team, is used once and may play the slot (`Slot#positions_with_malus`); absent players are not
