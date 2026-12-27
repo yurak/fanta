@@ -110,7 +110,7 @@ class Team < ApplicationRecord
 
   def absences_checked_at(tour)
     club_ids = players.pluck(:club_id).uniq
-    matches = tour.tournament_round.tournament_matches.where.not(page_url: '')
+    matches = tour.tournament_round.tournament_matches.scheduled.where.not(page_url: '')
     checks = matches.where(host_club_id: club_ids).or(matches.where(guest_club_id: club_ids)).pluck(:absences_checked_at)
 
     checks.min if checks.all?

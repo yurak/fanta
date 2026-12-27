@@ -439,6 +439,14 @@ RSpec.describe Team do
       expect(team.absences_checked_at(tour)).to eq(checked.reload.absences_checked_at)
     end
 
+    it 'leaves out matches that have started or finished, which are no longer refreshed' do
+      checked = match(players.first.club, 1.hour.ago)
+      match(players.last.club, nil, status: :finished)
+      match(players.last.club, 5.days.ago, status: :live)
+
+      expect(team.absences_checked_at(tour)).to eq(checked.reload.absences_checked_at)
+    end
+
     it 'is nil without matches' do
       expect(team.absences_checked_at(tour)).to be_nil
     end
