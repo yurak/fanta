@@ -88,6 +88,11 @@ GEM
       public_suffix (>= 2.0.2, < 8.0)
     airbrussh (1.4.1)
       sshkit (>= 1.6.1, != 1.7.0)
+    anthropic (2.25.0)
+      base64 (~> 0.1)
+      connection_pool (>= 2, < 4)
+      opentelemetry-api (>= 1.2.4, < 2)
+      standardwebhooks (~> 1.0)
     ast (2.4.3)
     audited (5.8.0)
       activerecord (>= 5.2, < 8.2)
@@ -302,6 +307,8 @@ GEM
     nokogiri (1.19.4-arm64-darwin)
       racc (~> 1.4)
     observer (0.1.2)
+    opentelemetry-api (1.12.0)
+      logger
     orm_adapter (0.5.0)
     parallel (1.28.0)
     parser (3.3.12.0)
@@ -508,6 +515,8 @@ GEM
     sshkit (1.21.5)
       net-scp (>= 1.1.2)
       net-ssh (>= 2.8.0)
+    standardwebhooks (1.4.2)
+      base64 (~> 0.3.0)
     sync (0.5.0)
     telegram-bot (0.17.0)
       actionpack (>= 7.0, < 8.2)
@@ -572,6 +581,7 @@ PLATFORMS
 
 DEPENDENCIES
   active_model_serializers (~> 0.10.0)
+  anthropic
   audited (~> 5.8)
   aws-sdk-s3
   base64

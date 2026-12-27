@@ -1,0 +1,77 @@
+module LineupAssistant
+  class Answerer < ApplicationService
+    ERROR_LENGTH = 255
+    AVAILABILITY_TTL = 1.day
+
+    def initialize(question)
+      @question = question
+      @replies = []
+    end
+
+    def call
+      return unless question.pending?
+
+      refresh_availability
+      save_answer(*checked_reply)
+    rescue StandardError => e
+      fail_question(e)
+    end
+
+    private
+
+    attr_reader :question, :replies
+
+    delegate :team, :tour, to: :question
+
+    def refresh_availability
+      return unless availability_outdated?
+
+      Tours::ScheduleRefresher.call(tour.tournament_round)
+    rescue StandardError => e
+      Rollbar.error(e, assistant_question_id: question.id)
+    end
+
+    def availability_outdated?
+      return false unless tour.league.tournament.live_scores_enabled
+
+      checked_at = tour.tournament_round.schedule_refreshed_at
+      checked_at.nil? || checked_at < AVAILABILITY_TTL.ago
+    end
+
+    def checked_reply
+      prompt = Prompt.user(Context.call(team, tour), question.question)
+      reply, verifier = ask(prompt)
+      return [reply, verifier] if verifier.errors.empty?
+
+      ask(Prompt.correction(prompt, verifier.errors))
+    end
+
+    def ask(prompt)
+      reply = Client.call(system: Prompt.system(question.user.locale), prompt: prompt)
+      replies << reply
+
+      [reply, LineupVerifier.new(team, reply.payload)]
+    end
+
+    def save_answer(reply, verifier)
+      lineup = verifier.lineup
+
+      question.update!(
+        status: :answered,
+        reply: reply.payload['reply'],
+        risks: reply.payload['risks'],
+        lineup: lineup,
+        formation: lineup.any? ? reply.payload['formation'] : '',
+        lineup_rejected: verifier.errors.any?,
+        model: reply.model,
+        input_tokens: replies.sum(&:input_tokens),
+        output_tokens: replies.sum(&:output_tokens)
+      )
+    end
+
+    def fail_question(error)
+      Rollbar.error(error, assistant_question_id: question.id)
+      question.reload.update!(status: :failed, error: "#{error.class}: #{error.message}".truncate(ERROR_LENGTH))
+    end
+  end
+end

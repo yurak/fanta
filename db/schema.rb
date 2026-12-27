@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_27_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_120100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -34,6 +34,28 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_120000) do
     t.integer "article_tag_id"
     t.string "internal_image_url"
     t.integer "status", default: 0, null: false
+  end
+
+  create_table "assistant_questions", force: :cascade do |t|
+    t.bigint "team_id", null: false
+    t.bigint "user_id", null: false
+    t.bigint "tour_id", null: false
+    t.text "question", null: false
+    t.integer "status", default: 0, null: false
+    t.text "reply"
+    t.string "formation"
+    t.jsonb "lineup", default: [], null: false
+    t.jsonb "risks", default: [], null: false
+    t.boolean "lineup_rejected", default: false, null: false
+    t.string "error"
+    t.string "model"
+    t.integer "input_tokens", default: 0, null: false
+    t.integer "output_tokens", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["team_id", "tour_id", "created_at"], name: "idx_on_team_id_tour_id_created_at"
+    t.index ["tour_id"], name: "index_assistant_questions_on_tour_id"
+    t.index ["user_id"], name: "index_assistant_questions_on_user_id"
   end
 
   create_table "auction_bids", force: :cascade do |t|
@@ -802,6 +824,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_120000) do
     t.index ["user_id"], name: "index_wishlists_on_user_id"
   end
 
+  add_foreign_key "assistant_questions", "teams"
+  add_foreign_key "assistant_questions", "tours"
+  add_foreign_key "assistant_questions", "users"
   add_foreign_key "auction_bids", "auction_rounds"
   add_foreign_key "auction_bids", "teams"
   add_foreign_key "auction_rounds", "auctions"
