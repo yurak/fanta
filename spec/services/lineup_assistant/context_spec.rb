@@ -174,13 +174,27 @@ RSpec.describe LineupAssistant::Context do
                                   **attributes)
     end
 
-    it 'keeps the last three answered ones of the tour, oldest first' do
-      [4, 3, 2, 1].each { |minutes| question(minutes) }
-      question(5, status: :failed)
-      question(6, tour: create(:set_lineup_tour, league: league))
+    it 'keeps the last five answered ones of the tour, oldest first' do
+      [6, 5, 4, 3, 2, 1].each { |minutes| question(minutes) }
+      question(0, status: :failed)
+      question(0, tour: create(:set_lineup_tour, league: league))
 
-      expect(context[:previous_questions].pluck(:question)).to eq(['Question 3', 'Question 2', 'Question 1'])
+      expect(context[:previous_questions].pluck(:question)).to eq((1..5).map { |n| "Question #{n}" }.reverse)
     end
+
+    it 'keep the proposed lineup for a follow-up about a position' do
+      item = { 'slot' => 2, 'position' => 'Dd', 'player_id' => 7, 'malus' => 1.5 }
+      question(1, formation: '4-3-3', lineup: [item], risks: ['Doe is tired'])
+
+      expect(context[:previous_questions].sole).to include(formation: '4-3-3', lineup: [item], risks: ['Doe is tired'])
+    end
+  end
+
+  it 'names the source of the scores', :aggregate_failures do
+    expect(context[:data_sources]).to include(absences: 'FotMob match pages', minutes_and_scores: /\AFotMob/)
+
+    tournament.sofascore!
+    expect(described_class.call(team, Tour.find(tour.id))[:data_sources]).to include(minutes_and_scores: /\ASofaScore/)
   end
 
   it 'sends nothing about the manager' do

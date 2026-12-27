@@ -1,6 +1,11 @@
 module LineupAssistant
   class Context < ApplicationService
-    PREVIOUS_QUESTIONS = 3
+    # Named in the answer when the manager asks where a number comes from.
+    COMMON_SOURCES = {
+      absences: 'FotMob match pages',
+      opponent_table_position: 'FotMob league tables',
+      squad_formations_and_malus: 'MantraFootball'
+    }.freeze
 
     def initialize(team, tour)
       @team = team
@@ -14,6 +19,7 @@ module LineupAssistant
         players: Squad.call(team, tournament_round),
         current_lineup: current_lineup,
         availability_checked_at: team.absences_checked_at(tour)&.iso8601,
+        data_sources: data_sources,
         previous_questions: previous_questions
       }
     end
@@ -48,9 +54,22 @@ module LineupAssistant
       }
     end
 
+    def data_sources
+      ratings = tournament_round.tournament.sofascore? ? 'SofaScore' : 'FotMob'
+
+      COMMON_SOURCES.merge(minutes_and_scores: "#{ratings} match ratings, with MantraFootball bonuses and penalties in the scores")
+    end
+
+    # The reply does not repeat the eleven, so a follow-up about a position needs the lineup itself.
     def previous_questions
-      team.assistant_questions.answered.where(tour: tour).recent.limit(PREVIOUS_QUESTIONS).reverse.map do |previous|
-        { question: previous.question, reply: previous.reply }
+      team.assistant_questions.answered.where(tour: tour).recent.reverse.map do |previous|
+        {
+          question: previous.question,
+          reply: previous.reply,
+          risks: previous.risks,
+          formation: previous.formation.presence,
+          lineup: previous.lineup.map { |item| item.slice('slot', 'position', 'player_id', 'malus') }
+        }
       end
     end
   end
