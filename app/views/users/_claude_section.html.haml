@@ -1,4 +1,5 @@
 - active = current_user.mcp_token_digest.present?
+- write = current_user.mcp_write_enabled?
 
 .user-section.user-claude
   .user-section-title= t('users.profile.claude_title')
@@ -22,6 +23,15 @@
           %input.form-control{ id: "claude-#{field}", type: 'text', readonly: true, autocomplete: 'off', data: { field: field } }
           %button.claude-value-btn.grey-btn{ type: 'button', data: { done_text: t('users.profile.claude_copied') } }
             = t('users.profile.claude_copy')
+
+  .user-checkbox-row.claude-write-row
+    .user-checkbox-text= t('users.profile.claude_write')
+    .user-config-checkbox
+      = button_to mcp_token_path, method: :patch, params: { write_enabled: !write }, class: 'claude-write-btn',
+        role: 'switch', aria: { checked: write.to_s, label: t('users.profile.claude_write') } do
+        .checkbox-block{ class: "checkbox-on-#{write}" }
+          .checkbox-item
+  .claude-note= t(write ? 'users.profile.claude_write_on' : 'users.profile.claude_write_off')
 
   .claude-active{ hidden: !active }
     = button_to t('users.profile.claude_revoke'), mcp_token_path, method: :delete, class: 'grey-btn',

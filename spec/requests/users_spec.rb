@@ -122,6 +122,33 @@ RSpec.describe 'Users' do
         expect(logged_user.user_profile.reload.mcp_enabled).to be(false)
       end
 
+      it 'cannot be allowed to change lineups through the profile update' do
+        put user_path(logged_user), params: { mcp_write_enabled: true, user_profile: { mcp_write_enabled: true } }
+
+        expect(logged_user.user_profile.reload.mcp_write_enabled).to be(false)
+      end
+
+      describe 'the switch for changing lineups' do
+        let(:button) { section.at_css('.claude-write-btn') }
+        let(:sent_value) { button.parent.at_css('input[name="write_enabled"]')['value'] }
+
+        it 'shows that Claude only reads and offers to allow changes', :aggregate_failures do
+          get user_path(logged_user)
+
+          expect(section.text).to include(I18n.t('users.profile.claude_write_off'))
+          expect([button['aria-label'], button['aria-checked'], sent_value])
+            .to eq([I18n.t('users.profile.claude_write'), 'false', 'true'])
+        end
+
+        it 'shows that Claude may change lineups and offers to forbid it', :aggregate_failures do
+          logged_user.user_profile.update!(mcp_write_enabled: true)
+          get user_path(logged_user)
+
+          expect(section.text).to include(I18n.t('users.profile.claude_write_on'))
+          expect([button['aria-checked'], sent_value]).to eq(%w[true false])
+        end
+      end
+
       it 'gives every value its own copy button' do
         get user_path(logged_user)
 

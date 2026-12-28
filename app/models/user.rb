@@ -46,6 +46,10 @@ class User < ApplicationRecord
     find_by(mcp_token_digest: Digest::SHA256.hexdigest(token))
   end
 
+  def mcp_write_enabled?
+    user_profile.present? && user_profile.mcp_enabled? && user_profile.mcp_write_enabled?
+  end
+
   def regenerate_mcp_token!
     token = SecureRandom.hex(32)
     self.mcp_token_digest = Digest::SHA256.hexdigest(token)

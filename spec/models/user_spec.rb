@@ -521,6 +521,31 @@ RSpec.describe User do
     end
   end
 
+  describe '#mcp_write_enabled?' do
+    let(:user) { create(:user, :with_mcp) }
+
+    it 'is off by default' do
+      expect(user.mcp_write_enabled?).to be(false)
+    end
+
+    it 'is on once the manager allows it' do
+      user.user_profile.update!(mcp_write_enabled: true)
+
+      expect(user.mcp_write_enabled?).to be(true)
+    end
+
+    it 'is off while access is switched off, keeping the choice for later', :aggregate_failures do
+      user.user_profile.update!(mcp_enabled: false, mcp_write_enabled: true)
+
+      expect(user.mcp_write_enabled?).to be(false)
+      expect(user.user_profile.reload.mcp_write_enabled).to be(true)
+    end
+
+    it 'is false, not nil, without a profile' do
+      expect(create(:user).mcp_write_enabled?).to be(false)
+    end
+  end
+
   describe '#regenerate_mcp_token!' do
     let(:user) { create(:user) }
 

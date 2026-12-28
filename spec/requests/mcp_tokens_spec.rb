@@ -77,6 +77,62 @@ RSpec.describe 'McpTokens' do
     end
   end
 
+  describe 'PATCH /mcp_token' do
+    let(:profile) { user.user_profile }
+
+    it 'sends a visitor to sign in' do
+      patch mcp_token_path, params: { write_enabled: true }
+
+      expect(response).to redirect_to('/users/sign_in')
+    end
+
+    context 'when logged in' do
+      before { sign_in user }
+
+      it 'allows changes and returns to the profile', :aggregate_failures do
+        patch mcp_token_path, params: { write_enabled: 'true' }
+
+        expect(profile.reload.mcp_write_enabled).to be(true)
+        expect(response).to redirect_to(user_path(user))
+      end
+
+      it 'takes the permission back' do
+        profile.update!(mcp_write_enabled: true)
+        patch mcp_token_path, params: { write_enabled: 'false' }
+
+        expect(profile.reload.mcp_write_enabled).to be(false)
+      end
+
+      it 'reads a missing or blank value as off', :aggregate_failures do
+        [{}, { write_enabled: '' }].each do |params|
+          profile.update!(mcp_write_enabled: true)
+          patch mcp_token_path, params: params
+
+          expect(profile.reload.mcp_write_enabled).to be(false)
+        end
+      end
+
+      it 'changes nothing else in the profile' do
+        patch mcp_token_path, params: { write_enabled: 'true', mcp_enabled: 'false', bot_enabled: 'true' }
+
+        expect(profile.reload).to have_attributes(mcp_enabled: true, bot_enabled: false)
+      end
+    end
+
+    context 'when access is switched off' do
+      let(:user) { create(:user, :with_profile) }
+
+      before { sign_in user }
+
+      it 'allows nothing', :aggregate_failures do
+        patch mcp_token_path, params: { write_enabled: 'true' }
+
+        expect(response).to have_http_status(:forbidden)
+        expect(profile.reload.mcp_write_enabled).to be(false)
+      end
+    end
+  end
+
   describe 'DELETE /mcp_token' do
     it 'revokes the token and returns to the profile', :aggregate_failures do
       token = user.regenerate_mcp_token!

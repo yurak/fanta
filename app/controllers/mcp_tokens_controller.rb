@@ -1,11 +1,17 @@
 class McpTokensController < ApplicationController
-  before_action :require_mcp_access!, only: :create
+  before_action :require_mcp_access!, only: %i[create update]
 
   def create
     token = current_user.regenerate_mcp_token!
 
     response.headers['Cache-Control'] = 'no-store'
     render json: { token: token, url: endpoint_url, command: connect_command(token) }
+  end
+
+  def update
+    current_user.user_profile.update!(mcp_write_enabled: write_enabled_param)
+
+    redirect_to user_path(current_user)
   end
 
   def destroy
@@ -18,6 +24,10 @@ class McpTokensController < ApplicationController
 
   def require_mcp_access!
     head :forbidden unless current_user.mcp_enabled?
+  end
+
+  def write_enabled_param
+    ActiveModel::Type::Boolean.new.cast(params.permit(:write_enabled)[:write_enabled]) || false
   end
 
   def endpoint_url

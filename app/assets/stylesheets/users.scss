@@ -260,6 +260,18 @@
       }
     }
 
+    .claude-write-row {
+      padding-top: 16px;
+    }
+
+    .claude-write-btn {
+      display: block;
+      padding: 0;
+      border: 0;
+      background: none;
+      cursor: pointer;
+    }
+
     .claude-token-create {
       padding: 0 24px;
 
