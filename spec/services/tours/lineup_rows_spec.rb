@@ -21,6 +21,17 @@ RSpec.describe Tours::LineupRows do
     end
   end
 
+  context 'when the round has not opened yet' do
+    let(:tour) { create(:tour, league: league, status: :inactive) }
+
+    # Nobody can have set a lineup for a round that is not open, so the block
+    # is not drawn at all -- counting the league out row by row would be a
+    # hundred objects the reader never sees.
+    it 'names nobody' do
+      expect(rows).to eq []
+    end
+  end
+
   context 'when the round is over' do
     let(:tour) { create(:closed_tour, league: league) }
     let!(:runner_up) { create(:lineup, tour: tour, team: teams.first, final_score: 50.5) }

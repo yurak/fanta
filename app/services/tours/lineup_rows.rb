@@ -7,6 +7,8 @@ module Tours
     end
 
     def call
+      return [] if tour.inactive?
+
       tour.deadlined? ? ranked_rows : squad_rows
     end
 

@@ -619,6 +619,8 @@ RSpec.configure do |config|
               avatar_path: { type: :string, example: 'https://aws.com/assets/path/player.png' },
               kit_path: { type: :string, example: 'https://aws.com/assets/path/kit.png' },
               score: { type: :number, example: 9.5 },
+              club: { '$ref' => '#/components/schemas/tour_club', nullable: true,
+                      description: 'The club he plays for, for the mark beside his name' },
               team: {
                 type: :object,
                 description: 'The squad that fielded him',

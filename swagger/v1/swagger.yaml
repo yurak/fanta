@@ -2930,6 +2930,10 @@ components:
         score:
           type: number
           example: 9.5
+        club:
+          "$ref": "#/components/schemas/tour_club"
+          nullable: true
+          description: The club he plays for, for the mark beside his name
         team:
           type: object
           description: The squad that fielded him

@@ -35,6 +35,10 @@ RSpec.describe 'Tour stats' do
           pick = data['best_picks'].first
           expect(pick['team']['id']).to eq lineup.team_id
           expect(pick['score']).to be_positive
+          # The club he plays for, which the row draws beside his name; the
+          # squad that fielded him is the team above, drawn before his score.
+          club = MatchPlayer.find(pick['id']).round_player.related_club
+          expect(pick['club']['id']).to eq club.id
 
           expect(data['fixtures'].first['id']).to eq fixture.id
           expect(data['fixtures'].first['host']['code']).to eq fixture.host_club.code

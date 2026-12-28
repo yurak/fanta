@@ -6,6 +6,7 @@ class TourBestPickSerializer < ActiveModel::Serializer
   attributes :avatar_path
   attributes :kit_path
   attributes :score
+  attributes :club
   attributes :team
 
   def player_id
@@ -22,6 +23,13 @@ class TourBestPickSerializer < ActiveModel::Serializer
 
   def score
     object.total_score.to_f
+  end
+
+  def club
+    club = object.round_player.related_club
+    return if club.nil?
+
+    { id: club.id, code: club.code, name: club.name, logo_path: club.logo_path }
   end
 
   def team
