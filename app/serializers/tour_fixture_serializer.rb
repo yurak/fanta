@@ -7,22 +7,37 @@ class TourFixtureSerializer < ActiveModel::Serializer
   attributes :status
   attributes :live_minute
   attributes :kickoff_at
+  attributes :kickoff_time
 
   def host
-    club(object.host_club)
+    side(national? ? object.host_team : object.host_club)
   end
 
   def guest
-    club(object.guest_club)
+    side(national? ? object.guest_team : object.guest_club)
   end
 
   def kickoff_at
     object.utc_datetime
   end
 
+  def kickoff_time
+    object.time.presence
+  end
+
   private
 
-  def club(club)
-    { id: club.id, code: club.code, name: club.name, logo_path: club.logo_path }
+  def national?
+    object.is_a?(NationalMatch)
+  end
+
+  def side(team)
+    {
+      id: team.id,
+      code: team.code,
+      name: team.name,
+      logo_path: national? ? nil : team.logo_path,
+      flag_code: national? ? team.code : nil
+    }
   end
 end

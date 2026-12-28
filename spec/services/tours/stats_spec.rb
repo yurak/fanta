@@ -46,6 +46,16 @@ RSpec.describe Tours::Stats do
     it 'orders the round by kick-off' do
       expect(stats.fixtures).to eq [early, late]
     end
+
+    context 'with a fanta league' do
+      before { round.tournament.update(mode: :fanta) }
+
+      # The fanta page draws the fixtures itself, at the top, so the stats
+      # tail would be showing them a second time.
+      it 'has none: the tour payload carries them there' do
+        expect(stats.fixtures).to eq []
+      end
+    end
   end
 
   describe 'standings' do

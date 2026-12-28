@@ -574,18 +574,35 @@ RSpec.configure do |config|
               tournament_round_id: { type: :integer, example: 456 },
               prev_tour_id: { type: :integer, example: 122, nullable: true },
               next_tour_id: { type: :integer, example: 124, nullable: true },
-              matches: { type: :array, items: { '$ref' => '#/components/schemas/tour_match' } }
+              fanta: { type: :boolean, example: false,
+                       description: 'A fanta round is a different page: fixtures and squads in ' \
+                                    'place of the pairings, and leaders in place of the table' },
+              matches: { type: :array, items: { '$ref' => '#/components/schemas/tour_match' },
+                         description: 'The head-to-head pairings of the league. Empty in a fanta ' \
+                                      'league, which has no pairings.' },
+              fixtures: { type: :array, items: { '$ref' => '#/components/schemas/tour_fixture' },
+                          description: 'The real-world matches of the round. Filled for a fanta ' \
+                                       'tour, where they are the page itself; empty for a mantra ' \
+                                       'one, which carries them in the stats tail instead.' },
+              lineups: { type: :array, items: { '$ref' => '#/components/schemas/tour_lineup' },
+                         description: 'Fanta only: every squad of the league, ranked by score once ' \
+                                      'the deadline has passed.' }
             },
-            required: %w[id number status matches]
+            required: %w[id number status fanta matches fixtures lineups]
           },
           tour_club: {
             type: :object,
-            description: 'A real-world club, as a fixture row or a standings row names it',
+            description: 'A real-world club, as a fixture row or a standings row names it. ' \
+                         'A national-team round sends its teams through here as well, with a ' \
+                         'flag_code in place of the crest.',
             properties: {
               id: { type: :integer, example: 55 },
               code: { type: :string, example: 'MIL' },
               name: { type: :string, example: 'Milan' },
-              logo_path: { type: :string, example: 'https://aws.com/assets/path/club.png' }
+              logo_path: { type: :string, example: 'https://aws.com/assets/path/club.png', nullable: true,
+                           description: 'Null for a national team' },
+              flag_code: { type: :string, example: 'ita', nullable: true,
+                           description: 'Set only for a national team, for the flag icon' }
             },
             required: %w[id code name]
           },
@@ -628,9 +645,33 @@ RSpec.configure do |config|
                         description: 'Available values: scheduled, live, finished' },
               live_minute: { type: :integer, example: 67, nullable: true, description: 'Set only while live' },
               kickoff_at: { type: :string, format: :date_time, nullable: true,
-                            description: 'Null when the fixture has no date or time yet' }
+                            description: 'Null when the fixture has no date or time yet' },
+              kickoff_time: { type: :string, example: '19:30', nullable: true,
+                              description: 'The bare kick-off time, shown when there is no date ' \
+                                           'to build kickoff_at from' }
             },
             required: %w[id host guest status]
+          },
+          tour_lineup: {
+            type: :object,
+            description: 'One squad of a fanta league on this round: who has set a lineup, and ' \
+                         'what it scored once the round is over',
+            properties: {
+              team: {
+                type: :object,
+                properties: {
+                  id: { type: :integer, example: 321 },
+                  name: { type: :string, example: 'Rossoneri' },
+                  logo_path: { type: :string, example: 'https://aws.com/assets/path/team.png' }
+                },
+                required: %w[id name]
+              },
+              lineup_id: { type: :integer, example: 654, nullable: true,
+                           description: 'Null when the squad fielded nobody this round' },
+              score: { type: :number, example: 72.5, nullable: true,
+                       description: 'Null before the deadline, and for a squad with no lineup' }
+            },
+            required: %w[team]
           },
           tour_standing: {
             type: :object,

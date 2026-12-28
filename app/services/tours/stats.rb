@@ -28,7 +28,9 @@ module Tours
     end
 
     def fixtures
-      tournament_round.ordered_tournament_matches
+      return [] unless tour.mantra?
+
+      Fixtures.call(tour)
     end
 
     def standings

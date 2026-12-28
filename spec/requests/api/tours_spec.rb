@@ -69,6 +69,66 @@ RSpec.describe 'Tours' do
           expect(side['id']).to eq match.host_id
           expect(side['lineup_set']).to be true
           expect(side['score']).to be_positive
+
+          # A mantra round draws the pairings here and the fixtures in its
+          # stats tail, so both of the fanta blocks stay empty.
+          expect(data['fanta']).to be false
+          expect(data['fixtures']).to eq []
+          expect(data['lineups']).to eq []
+        end
+      end
+
+      response 200, 'A fanta round carries the fixtures and the squads, which replace the pairings' do
+        let!(:tour) { create(:closed_tour) }
+        let(:id) { tour.id }
+
+        # Built here rather than in let!: the group is at its ceiling of
+        # memoized helpers, and none of these is read by name.
+        before do
+          tour.tournament_round.tournament.update(mode: :fanta)
+          create(:tournament_match, tournament_round: tour.tournament_round, date: '2026-01-02', time: '20:00')
+          create(:tournament_match, tournament_round: tour.tournament_round, date: '2026-01-02', time: '17:00')
+          create(:lineup, tour: tour, team: create(:team, league: tour.league), final_score: 61.5)
+          create(:team, league: tour.league)
+        end
+
+        schema type: :object, properties: { data: { '$ref' => '#/components/schemas/tour' } }
+
+        run_test! do |response|
+          data = JSON.parse(response.body)['data']
+
+          expect(data['fanta']).to be true
+          expect(data['matches']).to eq []
+          expect(data['fixtures'].pluck('kickoff_time')).to eq %w[17:00 20:00]
+          expect(data['fixtures'].first['host']['name']).to be_present
+
+          expect(data['lineups'].first['score']).to eq 61.5
+          expect(data['lineups'].first['team']['name']).to eq tour.lineups.first.team.human_name
+          # The squad that fielded nobody comes last, and with no figure at all.
+          expect(data['lineups'].last.values_at('lineup_id', 'score')).to eq [nil, nil]
+        end
+      end
+
+      response 200, 'A fanta round of national teams reads its fixtures from the other table' do
+        let!(:tour) { create(:closed_tour) }
+        let(:id) { tour.id }
+
+        before do
+          tour.tournament_round.tournament.update(mode: :fanta)
+          create(:national_match, tournament_round: tour.tournament_round)
+        end
+
+        schema type: :object, properties: { data: { '$ref' => '#/components/schemas/tour' } }
+
+        run_test! do |response|
+          host = JSON.parse(response.body)['data']['fixtures'].first['host']
+          team = tour.tournament_round.national_matches.first.host_team
+
+          expect(host['id']).to eq team.id
+          expect(host['name']).to eq team.name
+          # A national team is drawn as a flag, so it carries no crest.
+          expect(host['flag_code']).to eq team.code
+          expect(host['logo_path']).to be_nil
         end
       end
 
