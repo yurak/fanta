@@ -158,7 +158,7 @@ Squad:
 
 A club without a match prints `no match`. A squad smaller than required adds `The squad has 18 players, 20 are needed: a lineup cannot be set.` Lookup, closed and fanta refusals use the messages from Task 2.
 
-Both `lineup_options` and `check_lineup` carry the line `Injuries and suspensions are not known here: tell the user to check them.`: the last line of `lineup_options`, and in `check_lineup` the line right before `Nothing is saved yet.`
+Both `lineup_options` and `check_lineup` carry the line `Injuries and suspensions are not known here: look up current team news before proposing a lineup, or tell the user to check them.`: the last line of `lineup_options`, and in `check_lineup` the line right before `Nothing is saved yet.`
 
 `check_lineup` text: the team line, `Module: 4-3-3`, `Main:` with `- 1 GK Mike Maignan (Milan)` and ` | malus 1.5` when it is not zero, `Bench:` numbered, `Warnings:` when there are any, and the last two lines `Nothing is saved yet. Show this lineup to the user and save it only after they agree.` and `code: 1a2b3c4d5e6f`.
 
