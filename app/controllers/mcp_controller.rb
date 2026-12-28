@@ -1,6 +1,12 @@
 class McpController < ActionController::API
   SERVER_NAME = 'mantrafootball'.freeze
-  TOOLS = [McpTools::MyLineups, McpTools::LineupOptions, McpTools::CheckLineup].freeze
+  TOOLS = [McpTools::MyLineups, McpTools::LineupOptions, McpTools::CheckLineup, McpTools::SetLineup].freeze
+  INSTRUCTIONS = <<~TEXT.squish.freeze
+    To set a lineup: call my_lineups, then lineup_options, then check_lineup, show its result to the user, wait for
+    their agreement and call set_lineup with the same arguments and the code. Pass ids, never names. Look up current
+    injuries and suspensions before proposing a lineup. Never call set_lineup without the user's explicit agreement
+    to the lineup shown by check_lineup. If the save is refused, run check_lineup again and show the result again.
+  TEXT
 
   before_action :authenticate_token!
   before_action :require_mcp_access!
@@ -42,7 +48,7 @@ class McpController < ActionController::API
   def server
     MCP::Server.new(
       name: SERVER_NAME, version: Fanta::Release.version || MCP::Server::DEFAULT_VERSION, tools: TOOLS,
-      server_context: { user: current_user }, configuration: configuration
+      instructions: INSTRUCTIONS, server_context: { user: current_user }, configuration: configuration
     )
   end
 

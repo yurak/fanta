@@ -12,7 +12,7 @@ module McpTools
     annotations(read_only_hint: true, destructive_hint: false, idempotent_hint: true, open_world_hint: false)
 
     def self.call(server_context:)
-      MCP::Tool::Response.new([{ type: 'text', text: new(server_context[:user]).text }])
+      Reply.call(new(server_context[:user]).text)
     end
 
     def initialize(user)

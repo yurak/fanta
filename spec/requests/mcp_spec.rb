@@ -69,11 +69,18 @@ RSpec.describe 'Mcp' do
       expect(result['serverInfo']['name']).to eq('mantrafootball')
     end
 
-    it 'offers the three read-only tools and nothing else', :aggregate_failures do
+    it 'offers four tools, and only set_lineup writes', :aggregate_failures do
       rpc('tools/list')
 
-      expect(result['tools'].pluck('name')).to eq(%w[my_lineups lineup_options check_lineup])
-      expect(result['tools'].map { |tool| tool['annotations']['readOnlyHint'] }).to all(be(true))
+      expect(result['tools'].pluck('name')).to eq(%w[my_lineups lineup_options check_lineup set_lineup])
+      expect(result['tools'].map { |tool| tool['annotations']['readOnlyHint'] }).to eq([true, true, true, false])
+    end
+
+    it 'tells the client how to set a lineup on initialize' do
+      rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'spec', version: '1' } })
+
+      expect(result['instructions']).to include('my_lineups', 'lineup_options', 'check_lineup', 'set_lineup', 'never names',
+                                                'injuries and suspensions', 'explicit agreement', 'run check_lineup again')
     end
 
     # A transport that lives for one request has no stream to push notifications on.
@@ -167,6 +174,79 @@ RSpec.describe 'Mcp' do
 
       expect(result).to include('isError' => true, 'content' => [{ 'type' => 'text', 'text' => refusal }])
       expect(response.body).not_to include('Szczesny')
+    end
+  end
+
+  describe 'set_lineup' do
+    let(:team) { create(:team, user: user, league: create(:active_league)) }
+    let(:tour) { create(:set_lineup_tour, league: team.league) }
+    let(:players) do
+      %i[por dc dc dc e e m c w_a w_a pc por c c c c c c c c].map do |position|
+        create(:player, :"with_pos_#{position}").tap { |player| team.players << player }
+      end
+    end
+    let(:squad) do
+      { team_id: team.id, tour_id: tour.id, module: '3-4-3', main: players.first(11).map(&:id), bench: players.drop(11).map(&:id) }
+    end
+
+    before { user.user_profile.update!(mcp_write_enabled: true) }
+
+    def call_tool(name, arguments)
+      rpc('tools/call', { name: name, arguments: arguments })
+    end
+
+    def reply
+      result['content'].first['text']
+    end
+
+    def checked_code
+      call_tool('check_lineup', squad)
+      reply[/^code: (\h+)$/, 1]
+    end
+
+    def saved_state
+      [Lineup.order(:id).map(&:attributes), MatchPlayer.order(:id).ids]
+    end
+
+    def save_and_read(arguments)
+      call_tool('set_lineup', arguments)
+      saved_state
+    end
+
+    def changed
+      'The lineup or its players changed since the check. Run check_lineup again.'
+    end
+
+    it 'saves the checked lineup', :aggregate_failures do
+      call_tool('set_lineup', squad.merge(code: checked_code))
+
+      expect(result['isError']).to be(false)
+      expect(reply).to start_with("Saved.\n")
+      expect(Lineup.where(team: team, tour: tour).count).to eq(1)
+    end
+
+    it 'refuses the same code a second time and keeps the saved lineup', :aggregate_failures do
+      arguments = squad.merge(code: checked_code)
+      saved = save_and_read(arguments)
+      call_tool('set_lineup', arguments)
+
+      expect(result).to include('isError' => true, 'content' => [{ 'type' => 'text', 'text' => changed }])
+      expect(saved_state).to eq(saved)
+    end
+
+    it 'answers a missing code with a tool error', :aggregate_failures do
+      call_tool('set_lineup', squad)
+
+      expect(result).to include('isError' => true)
+      expect(reply).to eq('Missing required arguments: code')
+      expect(Lineup.count).to eq(0)
+    end
+
+    it 'ignores an unknown argument', :aggregate_failures do
+      call_tool('set_lineup', squad.merge(code: checked_code, captain: players.first.id))
+
+      expect(result['isError']).to be(false)
+      expect(Lineup.count).to eq(1)
     end
   end
 end

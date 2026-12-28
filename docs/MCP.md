@@ -1,13 +1,38 @@
 # MCP connector
 
-`/mcp` lets Claude read a manager's own data. It is a stateless Streamable HTTP endpoint
-(`McpController`, gem `mcp`) with one tool:
+`/mcp` lets Claude work with a manager's own teams: read their lineups and, if the manager allows it, set them. It is a
+stateless Streamable HTTP endpoint (`McpController`, gem `mcp`) with four tools:
 
-| Tool | Returns |
-|------|---------|
-| `my_lineups` | The user's own teams in every `set_lineup` tour of their active leagues, nearest deadline first: module, main squad with positions, bench in order, or `LINEUP NOT SET`. |
+| Tool | Writes | Returns |
+|------|--------|---------|
+| `my_lineups` | no | The user's own teams in every `set_lineup` tour of their active leagues, nearest deadline first, with `team_id` and `tour_id`: module, main squad with positions, bench in order, or `LINEUP NOT SET`. |
+| `lineup_options(team_id, tour_id)` | no | The modules with their slots, the squad with player ids, positions, clubs and opponents, and the bench size. |
+| `check_lineup(team_id, tour_id, module, main, bench)` | no | The lineup in words with position maluses and warnings, and a code. Or every reason it cannot be saved. |
+| `set_lineup(..., code)` | yes | Saves the lineup, or replaces the one already set, and prints it. |
 
-It is read-only and never returns a rival's lineup, admins included: before the deadline the site hides them too.
+The flow is `my_lineups` → `lineup_options` → `check_lineup` → the user agrees → `set_lineup`. The server says so in its
+`instructions`.
+
+No tool returns or changes a rival's lineup, admins included: before the deadline the site hides them too.
+
+## Setting a lineup
+
+- **Leagues.** Mantra leagues only, and only while the tour is in `set_lineup`, as on the site. In a fanta league the
+  players are picked from all the clubs of the tour under other limits, so `lineup_options`, `check_lineup` and
+  `set_lineup` answer that the lineup is set on the site.
+- **Permission.** Off by default. The manager turns it on in the profile, section "Claude"
+  (`user_profiles.mcp_write_enabled`), on top of the access an admin opens. Tokens issued before the switch existed were
+  issued for reading, so they do not get writing by themselves. While it is off, `set_lineup` says where to turn it on
+  and the other tools work.
+- **Why a code.** `check_lineup` saves nothing and returns a digest of the lineup and of when it was last changed.
+  `set_lineup` saves only a lineup that still gives that digest, so what is written is what the manager saw. It does not
+  match if the arguments differ, or the lineup was changed on the site or by an earlier call with the same code.
+- **Why the tour row is locked.** `Lineups::Saver` takes `FOR UPDATE` on the tour and only then reads and checks
+  everything again, with the query cache off. Without it the tour could be closed between the check and the write, or two
+  calls with one code could both pass.
+- **Injuries and suspensions are not in the data.** The tools say so, and Claude has to look up current team news or
+  tell the user to check it.
+- Every save writes one log line with ids only: `[mcp] lineup saved user=1 team=5 tour=9 lineup=77`.
 
 ## Access
 
@@ -50,5 +75,6 @@ localhost. It takes a static token in a request header; OAuth is needed only to 
 
 ## Adding a tool
 
-Subclass `MCP::Tool` in `app/services/mcp_tools/`, add it to `McpController::TOOLS`, and set a `title` and
-`read_only_hint`. The user is in `server_context[:user]`; scope every query through that user.
+Subclass `MCP::Tool` in `app/services/mcp_tools/`, add it to `McpController::TOOLS`, set a `title` and
+`read_only_hint`, and answer through `McpTools::Reply`. The user is in `server_context[:user]`; scope every query through
+that user. A tool that writes checks `user.mcp_write_enabled?` first.

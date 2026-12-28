@@ -16,7 +16,7 @@ module McpTools
       failed = draft.errors.any?
       text = failed ? draft.errors.join("\n") : new(draft, user).text
 
-      MCP::Tool::Response.new([{ type: 'text', text: text }], error: failed)
+      Reply.call(text, error: failed)
     end
 
     def initialize(draft, user)

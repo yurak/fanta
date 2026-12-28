@@ -13,7 +13,7 @@ module McpTools
       errors = Lineups::Draft.context_errors(user, team_id, tour_id)
       text = errors.any? ? errors.join("\n") : new(user, team_id, tour_id).text
 
-      MCP::Tool::Response.new([{ type: 'text', text: text }], error: errors.any?)
+      Reply.call(text, error: errors.any?)
     end
 
     def initialize(user, team_id, tour_id)
