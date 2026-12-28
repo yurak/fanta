@@ -25,12 +25,20 @@ module McpTools
     end
 
     def text
-      [*DraftText.new(draft, user).lines, *warning_lines, DraftText::INJURIES, NOT_SAVED, "code: #{draft.code}"].join("\n")
+      [*DraftText.new(draft, user).lines, *warning_lines, *closing_lines].join("\n")
     end
 
     private
 
     attr_reader :draft, :user
+
+    def closing_lines
+      [DraftText::INJURIES, *turned_off_line, NOT_SAVED, "code: #{draft.code}"]
+    end
+
+    def turned_off_line
+      user.mcp_write_enabled? ? [] : [SetLineup::TURNED_OFF]
+    end
 
     def warning_lines
       return [] if draft.warnings.empty?

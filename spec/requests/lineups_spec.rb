@@ -496,6 +496,77 @@ RSpec.describe 'Lineups' do
     end
   end
 
+  describe 'PUT #update from a form opened before the chat replaced the lineup' do
+    let(:logged_user) { create(:user) }
+    let(:team) { create(:team, user: logged_user, league: create(:active_league)) }
+    let(:tour) { create(:set_lineup_tour, league: team.league) }
+    let(:starters) { %i[por dc dc dc e e m c w_a w_a pc].map { |position| squad_player(position) } }
+    let(:reserves) { [squad_player(:por), *Array.new(8) { squad_player(:c) }] }
+    let(:lineup) { save_from_chat(reserves) }
+
+    def squad_player(position)
+      create(:player, :"with_pos_#{position}").tap { |player| team.players << player }
+    end
+
+    def save_from_chat(bench)
+      attributes = { team_id: team.id, tour_id: tour.id, module_name: '3-4-3', main: starters.map(&:id), bench: bench.map(&:id) }
+      Lineups::Saver.call(logged_user, attributes, Lineups::Draft.new(logged_user, **attributes).code).lineup
+    end
+
+    def form_attributes
+      get edit_team_lineup_path(team, lineup, team_module_id: lineup.team_module_id)
+      ids = response.parsed_body.css('input[name$="[id]"][name*="match_players_attributes"]').pluck('value')
+
+      ids.map.with_index { |id, i| [i.to_s, { id: id, round_player_id: (starters + reserves)[i].id }] }.to_h
+    end
+
+    def rows
+      MatchPlayer.where(lineup_id: lineup.id).order(:id).map { |mp| [mp.id, mp.round_player.player_id] }
+    end
+
+    def submit(attributes)
+      put team_lineup_path(team, lineup), params: { lineup: { match_players_attributes: attributes } }
+    end
+
+    before do
+      create(:match, tour: tour, host: team)
+      sign_in logged_user
+    end
+
+    context 'with the row ids of the replaced lineup' do
+      # the form is read first, then the chat replaces the lineup, then the form is sent
+      let!(:replaced) do
+        stale_attributes = form_attributes
+        save_from_chat(reserves.reverse)
+        snapshot = [lineup.reload.attributes, rows]
+        submit(stale_attributes)
+        snapshot
+      end
+
+      it 'returns to the edit page and saves nothing', :aggregate_failures do
+        expect(response).to redirect_to(edit_team_lineup_path(team, lineup, team_module_id: lineup.team_module_id))
+        expect(flash[:alert]).to eq(I18n.t('lineups.stale_form'))
+        expect([lineup.reload.attributes, rows]).to eq(replaced)
+      end
+
+      it 'shows the message on the edit page' do
+        follow_redirect!
+
+        expect(response.parsed_body.css('.lineup-flash-alert').text.strip).to eq(I18n.t('lineups.stale_form'))
+      end
+    end
+
+    context 'with the current row ids' do
+      it 'saves the lineup', :aggregate_failures do
+        attributes = form_attributes
+
+        expect(attributes.size).to eq(20)
+        expect { submit(attributes) }.to(change { lineup.reload.last_edited_at })
+        expect(response).to redirect_to(tour_path(tour))
+      end
+    end
+  end
+
   describe 'PUT/PATCH #update' do
     let(:logged_user) { create(:user) }
 

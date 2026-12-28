@@ -468,6 +468,7 @@ en:
     total: "Lineup must contain %{number} unique players"
     duplicates: "Lineup contains duplicate players"
     invalid_squad: "Please select a full valid squad without duplicates"
+    stale_form: "The lineup was changed elsewhere while this page was open. Check it and save again."
     max_limit: "You cannot select more than %{limit} player(s) from one team"
     home: "H"
     away: "A"

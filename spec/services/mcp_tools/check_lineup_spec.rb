@@ -41,6 +41,7 @@ RSpec.describe McpTools::CheckLineup do
         Warnings:
         - The first bench player is not a goalkeeper.
         Injuries and suspensions are not known here: look up current team news before proposing a lineup, or tell the user to check them.
+        #{McpTools::SetLineup::TURNED_OFF}
         Nothing is saved yet. Show this lineup to the user and save it only after they agree.
         code: #{code}
       TEXT
@@ -56,6 +57,20 @@ RSpec.describe McpTools::CheckLineup do
 
       expect(text).not_to include('Warnings:')
       expect(text).to include("1. Mike Reserve2 (Milan)\n")
+    end
+
+    it 'says that changing lineups is turned off, before asking to agree' do
+      expect(text).to include("#{McpTools::DraftText::INJURIES}\n#{McpTools::SetLineup::TURNED_OFF}\nNothing is saved")
+    end
+
+    context 'when changing lineups is allowed' do
+      let(:user) do
+        create(:user, :with_mcp, time_zone: 'Kyiv').tap { |u| u.user_profile.update!(mcp_write_enabled: true) }
+      end
+
+      it 'says nothing about it' do
+        expect(text).to include("#{McpTools::DraftText::INJURIES}\nNothing is saved")
+      end
     end
 
     it 'saves nothing' do

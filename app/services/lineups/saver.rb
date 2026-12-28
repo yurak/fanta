@@ -46,7 +46,8 @@ module Lineups
     end
 
     def replace_lineup(lineup)
-      lineup.update!(team_module: draft.team_module, creation_type: :manual, last_edited_at: Time.current)
+      lineup.update!(team_module: draft.team_module, creation_type: :manual, last_edited_at: Time.current,
+                     substitutes: nil)
       lineup.match_players.destroy_all
       lineup
     end

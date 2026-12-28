@@ -942,6 +942,7 @@
       "reserve_squad": "Substitutes",
       "select": "Select module and players",
       "setup_lineup": "Setup lineup",
+      "stale_form": "The lineup was changed elsewhere while this page was open. Check it and save again.",
       "team": "Team",
       "total": "Lineup must contain %{number} unique players",
       "total_score": "🎯️ Total score"
@@ -3483,6 +3484,7 @@
       "reserve_squad": "Запасні",
       "select": "Оберіть модуль та гравців для команди",
       "setup_lineup": "Вибір складу",
+      "stale_form": "Склад змінили в іншому місці, поки ця сторінка була відкрита. Перевірте його і збережіть ще раз.",
       "team": "Команда",
       "total": "Вам потрібно вибрати %{number} унікальних гравців",
       "total_score": "🎯️️ Загальний результат"

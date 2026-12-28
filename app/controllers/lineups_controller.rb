@@ -48,6 +48,7 @@ class LineupsController < ApplicationController
       log_rejected(update_rejection, **lineup_context, lineup: lineup&.id)
       return redirect_to(saved_or_tour_path)
     end
+    return reject_stale_form if stale_form?
 
     if invalid_players?(lineup.players_count)
       flash[:alert] = t('lineups.invalid_squad')
@@ -105,6 +106,18 @@ class LineupsController < ApplicationController
   def lineup_context
     { team: team.id, tour: tour.id, tour_status: tour.status,
       deadline: tour.tournament_round&.deadline&.iso8601 }
+  end
+
+  def stale_form?
+    submitted = params.dig(:lineup, :match_players_attributes)&.values.to_a.filter_map { |attrs| attrs[:id].presence }
+
+    (submitted.map(&:to_s) - lineup.match_players.map { |match_player| match_player.id.to_s }).any?
+  end
+
+  def reject_stale_form
+    flash[:alert] = t('lineups.stale_form')
+    log_rejected('stale_form', **lineup_context, lineup: lineup.id)
+    redirect_to edit_team_lineup_path(team, lineup, team_module_id: lineup.team_module_id)
   end
 
   def saved_or_tour_path

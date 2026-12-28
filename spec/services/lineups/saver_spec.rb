@@ -81,6 +81,12 @@ RSpec.describe Lineups::Saver do
         .to match(['3-4-3', 'manual', be_within(1.minute).of(Time.current)])
     end
 
+    it 'drops the substitutions planned for the replaced rows' do
+      old_lineup.update!(substitutes: [{ 'out' => 'Someone', 'in' => 'Another' }].to_json)
+
+      expect(result.lineup.reload.substitutes).to be_nil
+    end
+
     it 'restores the order when the old rows were created bench first' do
       expect(saved_rows(result.lineup)).to eq(expected_rows)
     end
