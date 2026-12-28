@@ -490,6 +490,43 @@ RSpec.configure do |config|
             },
             required: %w[id name]
           },
+          round_player_stats: {
+            type: :object,
+            description: 'One player of a tournament round, with what he scored in it.',
+            properties: {
+              id: { type: :integer, example: 1_343_899, description: 'Round player id, not player id' },
+              player_id: { type: :integer, example: 967 },
+              name: { type: :string, example: 'Junqueira', description: 'Surname only' },
+              first_name: { type: :string, example: 'Joao', nullable: true },
+              avatar_path: { type: :string, example: 'https://aws.com/player_avatars/joao.png', nullable: true },
+              kit_path: { type: :string, example: 'https://aws.com/kits/club_small/chelsea.png', nullable: true },
+              position_classic_arr: { type: :array, items: { type: :string, example: 'ST' } },
+              position_ital_arr: { type: :array, items: { type: :string, example: 'Pc' } },
+              club: { '$ref' => '#/components/schemas/club' },
+              base_score: { type: :string, example: '9.6', nullable: true,
+                            description: 'The rating before bonuses' },
+              result_score: { type: :string, example: '15.6', nullable: true,
+                              description: 'The rating with bonuses, which is what the round is ranked on' },
+              appearances: { type: :integer, example: 3, nullable: true,
+                             description: 'Fanta rounds only, and only once the round is deadlined' },
+              main_appearances: { type: :integer, example: 2, nullable: true },
+              nationality: { type: :string, example: 'Brazil', nullable: true,
+                             description: 'National rounds only' },
+              picked: { type: :string, example: 'main', nullable: true,
+                        description: "The signed-in manager's own lineup: main, bench, or absent" },
+              team: {
+                type: :object,
+                nullable: true,
+                description: 'Who owns him in the league named by filter[league_id]. Mantra only.',
+                properties: {
+                  id: { type: :integer, example: 97 },
+                  name: { type: :string, example: 'FC MZ' },
+                  logo_path: { type: :string, example: 'https://aws.com/teams/fcmz.png', nullable: true }
+                }
+              }
+            },
+            required: %w[id player_id name]
+          },
           tour_side: {
             type: :object,
             description: 'One side of a round match: the team, whether it has a lineup, and its score once the round is under way',
@@ -540,6 +577,107 @@ RSpec.configure do |config|
               matches: { type: :array, items: { '$ref' => '#/components/schemas/tour_match' } }
             },
             required: %w[id number status matches]
+          },
+          tour_club: {
+            type: :object,
+            description: 'A real-world club, as a fixture row or a standings row names it',
+            properties: {
+              id: { type: :integer, example: 55 },
+              code: { type: :string, example: 'MIL' },
+              name: { type: :string, example: 'Milan' },
+              logo_path: { type: :string, example: 'https://aws.com/assets/path/club.png' }
+            },
+            required: %w[id code name]
+          },
+          tour_best_pick: {
+            type: :object,
+            description: 'A player somebody in this league actually fielded this round. ' \
+                         'Scored with the lineup bonuses and maluses applied, so the figure ' \
+                         'differs from the same player row in round_player_stats.',
+            properties: {
+              id: { type: :integer, example: 987, description: 'Match player id, not the player id' },
+              player_id: { type: :integer, example: 123 },
+              name: { type: :string, example: 'Leao', description: 'Surname only' },
+              first_name: { type: :string, example: 'Rafael', nullable: true },
+              avatar_path: { type: :string, example: 'https://aws.com/assets/path/player.png' },
+              kit_path: { type: :string, example: 'https://aws.com/assets/path/kit.png' },
+              score: { type: :number, example: 9.5 },
+              team: {
+                type: :object,
+                description: 'The squad that fielded him',
+                properties: {
+                  id: { type: :integer, example: 321 },
+                  name: { type: :string, example: 'Rossoneri' },
+                  logo_path: { type: :string, example: 'https://aws.com/assets/path/team.png' }
+                },
+                required: %w[id name]
+              }
+            },
+            required: %w[id player_id name score team]
+          },
+          tour_fixture: {
+            type: :object,
+            description: 'A real-world match of the tournament round the tour is built on',
+            properties: {
+              id: { type: :integer, example: 777 },
+              host: { '$ref' => '#/components/schemas/tour_club' },
+              guest: { '$ref' => '#/components/schemas/tour_club' },
+              host_score: { type: :integer, example: 2, nullable: true, description: 'Null before kick-off' },
+              guest_score: { type: :integer, example: 1, nullable: true, description: 'Null before kick-off' },
+              status: { type: :string, example: 'finished',
+                        description: 'Available values: scheduled, live, finished' },
+              live_minute: { type: :integer, example: 67, nullable: true, description: 'Set only while live' },
+              kickoff_at: { type: :string, format: :date_time, nullable: true,
+                            description: 'Null when the fixture has no date or time yet' }
+            },
+            required: %w[id host guest status]
+          },
+          tour_standing: {
+            type: :object,
+            description: 'One row of the tournament table for the season the round belongs to',
+            properties: {
+              position: { type: :integer, example: 1 },
+              zone_color: { type: :string, example: '#2ad572',
+                            description: 'Empty when the row sits in no promotion or relegation zone' },
+              club: { '$ref' => '#/components/schemas/tour_club', nullable: true,
+                      description: 'Null when the table lists a club we do not carry' },
+              display_name: { type: :string, example: 'Milan',
+                              description: 'The club name, or the raw source name when club is null' },
+              played: { type: :integer, example: 17 },
+              wins: { type: :integer, example: 12 },
+              draws: { type: :integer, example: 3 },
+              losses: { type: :integer, example: 2 },
+              goals_for: { type: :integer, example: 35 },
+              goals_against: { type: :integer, example: 14 },
+              points: { type: :integer, example: 39 },
+              live_result: { type: :string, example: 'win', nullable: true,
+                             description: 'Available values: win, draw, loss. Set only while this club plays' }
+            },
+            required: %w[position display_name played wins draws losses points]
+          },
+          tour_stats: {
+            type: :object,
+            description: 'The blocks below the round fixtures. Each is empty when the round ' \
+                         'has nothing to show: best picks before the deadline or outside a ' \
+                         'mantra league, standings for a tournament we hold no table for.',
+            properties: {
+              tournament: {
+                type: :object,
+                description: 'The competition the fixtures belong to, as the block above them reads',
+                properties: {
+                  id: { type: :integer, example: 3 },
+                  name: { type: :string, example: 'Serie A', description: 'The short name where there is one' },
+                  icon: { type: :string, example: '🇮🇹', nullable: true }
+                },
+                required: %w[id name]
+              },
+              round_number: { type: :integer, example: 17,
+                              description: 'The matchday of the competition, which need not be the tour number' },
+              best_picks: { type: :array, items: { '$ref' => '#/components/schemas/tour_best_pick' } },
+              fixtures: { type: :array, items: { '$ref' => '#/components/schemas/tour_fixture' } },
+              standings: { type: :array, items: { '$ref' => '#/components/schemas/tour_standing' } }
+            },
+            required: %w[tournament round_number best_picks fixtures standings]
           }
         }
       }

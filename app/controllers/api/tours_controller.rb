@@ -1,6 +1,6 @@
 module Api
   class ToursController < ApplicationController
-    skip_before_action :authenticate_user!, only: %i[index show]
+    skip_before_action :authenticate_user!, only: %i[index show stats]
 
     respond_to :json
 
@@ -14,6 +14,14 @@ module Api
       return not_found unless tour
 
       render json: { data: TourSerializer.new(tour) }
+    end
+
+    def stats
+      return not_found unless tour
+
+      render json: {
+        data: TourStatsSerializer.new(Tours::Stats.call(tour), national: tour.national?)
+      }
     end
 
     private

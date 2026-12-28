@@ -219,7 +219,9 @@ Rails.application.routes.draw do
     end
     resources :seasons, only: [:index]
     resources :teams, only: [:show]
-    resources :tours, only: [:show]
+    resources :tours, only: [:show] do
+      get :stats, on: :member
+    end
     resources :tournaments, only: [:index] do
       resources :divisions, only: [:index]
     end
