@@ -218,7 +218,10 @@ Rails.application.routes.draw do
       resources :matches, only: [:index, :create]
     end
     resources :seasons, only: [:index]
-    resources :teams, only: [:show]
+    resources :teams, only: [:show] do
+      get :matches, on: :member
+      get :transfers, on: :member
+    end
     resources :tours, only: [:show] do
       get :stats, on: :member
     end

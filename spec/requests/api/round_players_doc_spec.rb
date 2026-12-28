@@ -62,4 +62,27 @@ RSpec.describe 'Round players' do
       end
     end
   end
+  path '/api/tournament_rounds/{tournament_round_id}/round_players/meta' do
+    parameter name: 'tournament_round_id', in: :path, type: :string, description: 'Tournament round id'
+
+    get('what the round players page filters on') do
+      tags 'Round players'
+      produces 'application/json'
+      description 'The round, the leagues playing it and the clubs with a player in it.'
+
+      let(:tournament_round_id) { tournament_round.id }
+
+      response 200, 'Success' do
+        schema type: :object,
+               properties: { data: { '$ref' => '#/components/schemas/round_players_meta' } }
+
+        run_test! do |response|
+          data = JSON.parse(response.body)['data']
+
+          expect(data['number']).to eq tournament_round.number
+          expect(data['fanta']).to be true
+        end
+      end
+    end
+  end
 end

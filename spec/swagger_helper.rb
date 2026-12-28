@@ -477,6 +477,96 @@ RSpec.configure do |config|
             },
             required: %w[id]
           },
+          team_match: {
+            type: :object,
+            description: 'One line of a team\'s fixture list, always from THAT team\'s side: ' \
+                         'score and goals are its own, and the opponent carries the other pair.',
+            properties: {
+              id: { type: :integer, example: 102_676, description: 'Match id' },
+              tour: {
+                type: :object,
+                properties: {
+                  id: { type: :integer, example: 25_541 },
+                  number: { type: :integer, example: 22 },
+                  status: { type: :string, example: 'closed',
+                            enum: %w[inactive set_lineup locked closed postponed] },
+                  deadline: { type: :string, format: :'date-time', nullable: true }
+                }
+              },
+              opponent: { '$ref' => '#/components/schemas/team_slim_coded' },
+              home: { type: :boolean, example: true },
+              score: { type: :number, example: 73.5, nullable: true,
+                       description: 'Null until the round locks: a lineup set before the ' \
+                                    'deadline is nobody else\'s business. Nought once it has, ' \
+                                    'when no lineup was fielded' },
+              opponent_score: { type: :number, example: 68.0, nullable: true },
+              goals: { type: :integer, example: 2, nullable: true },
+              opponent_goals: { type: :integer, example: 1, nullable: true },
+              result: { type: :string, example: 'W', enum: %w[W D L], nullable: true,
+                        description: 'Only on a closed tour' }
+            },
+            required: %w[id tour opponent home]
+          },
+          team_slim_coded: {
+            type: :object,
+            properties: {
+              id: { type: :integer, example: 5260 },
+              code: { type: :string, example: 'RD' },
+              human_name: { type: :string, example: 'Reservoir Dogs' },
+              logo_path: { type: :string, example: 'https://aws.com/teams/rd.png' }
+            },
+            required: %w[id]
+          },
+          team_transfer_group: {
+            type: :object,
+            description: 'The transfers of one auction, newest auction first. A null auction ' \
+                         'holds the moves made outside one.',
+            properties: {
+              auction_id: { type: :integer, example: 3450, nullable: true },
+              auction_number: { type: :integer, example: 1, nullable: true },
+              date: { type: :string, format: :'date-time', nullable: true },
+              transfers: { type: :array, items: { '$ref' => '#/components/schemas/team_transfer' } }
+            },
+            required: %w[transfers]
+          },
+          team_transfer: {
+            type: :object,
+            properties: {
+              id: { type: :integer, example: 296_521 },
+              status: { type: :string, example: 'incoming', enum: %w[incoming outgoing left] },
+              price: { type: :integer, example: 6 },
+              player: { '$ref' => '#/components/schemas/team_transfer_player' }
+            },
+            required: %w[id status]
+          },
+          team_transfer_player: {
+            type: :object,
+            properties: {
+              id: { type: :integer, example: 13_778 },
+              name: { type: :string, example: 'Nunez' },
+              first_name: { type: :string, example: 'Darwin' },
+              avatar_path: { type: :string, example: 'https://aws.com/players/nunez.png' },
+              kit_path: { type: :string, example: 'https://aws.com/kits/liverpool.png' },
+              position_classic_arr: { type: :array, items: { type: :string, example: 'F' } },
+              position_ital_arr: { type: :array, items: { type: :string, example: 'Pc' } },
+              club: { '$ref' => '#/components/schemas/club' }
+            },
+            required: %w[id name]
+          },
+          team_transfers_meta: {
+            type: :object,
+            description: 'The seasons this team has transfers in, for the season picker.',
+            properties: {
+              league_id: { type: :integer, example: 807, nullable: true,
+                           description: 'The league the returned groups are from' },
+              leagues: { type: :array, items: { type: :object, properties: {
+                id: { type: :integer, example: 807 },
+                name: { type: :string, example: 'Wuppertal' },
+                season: { type: :string, example: '2026-2027' }
+              } } }
+            },
+            required: %w[leagues]
+          },
           tournament: {
             type: :object,
             properties: {
@@ -487,6 +577,43 @@ RSpec.configure do |config|
               name: { type: :string, example: 'Italy' },
               short_name: { type: :string, example: 'Italy', nullable: true },
               clubs: { type: :array, items: { '$ref' => '#/components/schemas/club' }, nullable: true }
+            },
+            required: %w[id name]
+          },
+          round_players_meta: {
+            type: :object,
+            description: 'What the round players page draws its filters from: the round itself, ' \
+                         'the leagues playing it, and the clubs with a player in it.',
+            properties: {
+              tournament_name: { type: :string, example: 'Serie A' },
+              number: { type: :integer, example: 14 },
+              national: { type: :boolean, example: false, description: 'A round of national teams' },
+              fanta: { type: :boolean, example: false },
+              deadlined: { type: :boolean, example: true, nullable: true,
+                           description: 'Null when the round has no tour yet' },
+              leagues: {
+                type: :array,
+                items: {
+                  type: :object,
+                  properties: {
+                    id: { type: :integer, example: 689 },
+                    name: { type: :string, example: 'D1 | Wuppertal' }
+                  }
+                }
+              },
+              clubs: { type: :array, items: { '$ref' => '#/components/schemas/round_filter_club' } }
+            },
+            required: %w[tournament_name number national fanta leagues clubs]
+          },
+          round_filter_club: {
+            type: :object,
+            description: 'One entry of the club filter: a club, or a national team on a national round.',
+            properties: {
+              id: { type: :integer, example: 26 },
+              name: { type: :string, example: 'Juventus' },
+              logo_path: { type: :string, example: 'https://aws.com/clubs/juventus.png', nullable: true },
+              flag_code: { type: :string, example: 'ua', nullable: true,
+                           description: 'National rounds only; the club rows carry a logo instead' }
             },
             required: %w[id name]
           },
@@ -510,8 +637,8 @@ RSpec.configure do |config|
               appearances: { type: :integer, example: 3, nullable: true,
                              description: 'Fanta rounds only, and only once the round is deadlined' },
               main_appearances: { type: :integer, example: 2, nullable: true },
-              nationality: { type: :string, example: 'Brazil', nullable: true,
-                             description: 'National rounds only' },
+              nationality: { type: :string, example: 'br', nullable: true,
+                             description: 'National rounds only. A flag-icons code, not a country name' },
               picked: { type: :string, example: 'main', nullable: true,
                         description: "The signed-in manager's own lineup: main, bench, or absent" },
               team: {
