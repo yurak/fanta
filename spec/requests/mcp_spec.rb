@@ -69,11 +69,11 @@ RSpec.describe 'Mcp' do
       expect(result['serverInfo']['name']).to eq('mantrafootball')
     end
 
-    it 'offers the read-only lineups tool and nothing else', :aggregate_failures do
+    it 'offers the three read-only tools and nothing else', :aggregate_failures do
       rpc('tools/list')
 
-      expect(result['tools'].pluck('name')).to eq(['my_lineups'])
-      expect(result['tools'].first['annotations']['readOnlyHint']).to be(true)
+      expect(result['tools'].pluck('name')).to eq(%w[my_lineups lineup_options check_lineup])
+      expect(result['tools'].map { |tool| tool['annotations']['readOnlyHint'] }).to all(be(true))
     end
 
     # A transport that lives for one request has no stream to push notifications on.
@@ -140,6 +140,33 @@ RSpec.describe 'Mcp' do
 
       expect(Rollbar).to have_received(:error)
       expect(response.body).not_to include('secret detail')
+    end
+  end
+
+  describe "another manager's team" do
+    let(:tour) { create(:set_lineup_tour, league: create(:active_league)) }
+    let(:foreign) { create(:team, :with_user, league: tour.league) }
+    let(:ids) { { team_id: foreign.id, tour_id: tour.id } }
+    let(:refusal) { "Team #{foreign.id} was not found among your teams." }
+
+    before { foreign.players << create(:player, name: 'Szczesny') }
+
+    def call_tool(name, arguments)
+      rpc('tools/call', { name: name, arguments: arguments })
+    end
+
+    it 'is refused by lineup_options without a player name', :aggregate_failures do
+      call_tool('lineup_options', ids)
+
+      expect(result).to include('isError' => true, 'content' => [{ 'type' => 'text', 'text' => refusal }])
+      expect(response.body).not_to include('Szczesny')
+    end
+
+    it 'is refused by check_lineup without a player name', :aggregate_failures do
+      call_tool('check_lineup', ids.merge(module: '3-4-3', main: foreign.player_ids * 11, bench: foreign.player_ids))
+
+      expect(result).to include('isError' => true, 'content' => [{ 'type' => 'text', 'text' => refusal }])
+      expect(response.body).not_to include('Szczesny')
     end
   end
 end

@@ -32,17 +32,10 @@ module McpTools
 
     def entry_lines(entry)
       [
-        "#{entry.league.division_with_name} | round #{entry.tour.number} | #{deadline(entry.tour)}",
-        "Team: #{entry.team.human_name.presence || entry.team.name}",
+        "#{entry.league.division_with_name} | round #{entry.tour.number} | #{DraftText.deadline(entry.tour, user)}",
+        "Team: #{DraftText.team_name(entry.team)} (team_id #{entry.team.id}, tour_id #{entry.tour.id})",
         *lineup_lines(entry.lineup)
       ]
-    end
-
-    def deadline(tour)
-      time = tour.tournament_round.deadline
-      return 'deadline not set' unless time
-
-      "deadline #{local(time)} (#{user.iana_time_zone})"
     end
 
     def lineup_lines(lineup)

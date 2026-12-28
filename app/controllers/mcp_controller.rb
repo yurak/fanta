@@ -1,6 +1,6 @@
 class McpController < ActionController::API
   SERVER_NAME = 'mantrafootball'.freeze
-  TOOLS = [McpTools::MyLineups].freeze
+  TOOLS = [McpTools::MyLineups, McpTools::LineupOptions, McpTools::CheckLineup].freeze
 
   before_action :authenticate_token!
   before_action :require_mcp_access!

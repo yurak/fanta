@@ -26,7 +26,7 @@ RSpec.describe McpTools::MyLineups do
     it 'marks the team' do
       expect(text).to eq(<<~TEXT.strip)
         Serie A (A1) | round 14 | deadline 2026-12-30 14:30 (Europe/Kyiv)
-        Team: Dynamo
+        Team: Dynamo (team_id #{team.id}, tour_id #{tour.id})
         LINEUP NOT SET
       TEXT
     end
@@ -47,7 +47,7 @@ RSpec.describe McpTools::MyLineups do
     let(:expected_text) do
       <<~TEXT.strip
         Serie A (A1) | round 14 | deadline 2026-12-30 14:30 (Europe/Kyiv)
-        Team: Dynamo
+        Team: Dynamo (team_id #{team.id}, tour_id #{tour.id})
         Module: 3-4-3 | last edited 2026-12-27 21:10
         Main:
         - GK Mike Maignan (Milan)
