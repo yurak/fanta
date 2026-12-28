@@ -61,9 +61,7 @@ module McpTools
     end
 
     def position(match_player)
-      names = match_player.real_position_arr
-      names = names.map { |name| Slot::POS_MAPPING.fetch(name, name) } unless user.ital_pos_naming
-      names.join('/')
+      Slot.label(match_player.real_position_arr, italian: user.ital_pos_naming)
     end
 
     def player(match_player)

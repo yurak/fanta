@@ -22,6 +22,11 @@ class Slot < ApplicationRecord
     'W/T' => 'W/AM'
   }.freeze
 
+  def self.label(names, italian:)
+    names = names.map { |name| POS_MAPPING.fetch(name, name) } unless italian
+    names.join('/')
+  end
+
   def positions
     position ? position.split('/') : []
   end

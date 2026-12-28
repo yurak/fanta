@@ -21,6 +21,7 @@ module Lineups
       @user = user
       @team_id = team_id
       @tour_id = tour_id
+      squad.assert_valid_keys(:module_name, :main, :bench)
       @module_name = squad[:module_name]
       @main = Array(squad[:main]).map(&:to_i)
       @bench = Array(squad[:bench]).map(&:to_i)
@@ -115,17 +116,11 @@ module Lineups
       player = placement.player
       slot = placement.slot
 
-      "#{player.full_name} (#{player.id}) cannot play #{position_label(slot)} (slot #{slot.number})."
+      "#{player.full_name} (#{player.id}) cannot play #{Slot.label(slot.positions, italian: user.ital_pos_naming)} (slot #{slot.number})."
     end
 
     def fits?(slot, player)
       slot.positions_with_malus.intersect?(player.position_names)
-    end
-
-    def position_label(slot)
-      names = slot.positions
-      names = names.map { |name| Slot::POS_MAPPING.fetch(name, name) } unless user.ital_pos_naming
-      names.join('/')
     end
 
     def placement(slot, player)

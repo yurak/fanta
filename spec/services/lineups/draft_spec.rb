@@ -51,6 +51,10 @@ RSpec.describe Lineups::Draft do
     it { expect(draft.main_slots[1].malus).to eq(1.5) }
   end
 
+  describe 'unknown keywords' do
+    it { expect { build_draft(module: '3-4-3') }.to raise_error(ArgumentError) }
+  end
+
   describe 'lookup refusals' do
     it 'refuses a missing team' do
       expect(build_draft(team_id: 0).errors).to eq(['Team 0 was not found among your teams.'])
@@ -98,6 +102,12 @@ RSpec.describe Lineups::Draft do
   end
 
   describe 'module and size refusals' do
+    it 'reports the module before the sizes' do
+      errors = build_draft(module_name: '9-9-9', main: nil, bench: nil).errors
+
+      expect(errors).to contain_exactly(start_with('Module "9-9-9" does not exist.'))
+    end
+
     it 'lists the modules when the name is unknown' do
       names = TeamModule.pluck(:name).sort.join(', ')
 
@@ -178,6 +188,15 @@ RSpec.describe Lineups::Draft do
       create_list(:national_match, 2, tournament_round: tour.tournament_round)
 
       expect(draft.errors).to eq(['The national team limits of this tour are not met.'])
+    end
+  end
+
+  describe 'the order of squad and position refusals' do
+    it 'reports only the squad, without the name of the outsider' do
+      outsider = create(:player, :with_pos_pc, first_name: 'Rafael', name: 'Leao')
+      errors = build_draft(main: replaced(main, 2, outsider.id)).errors
+
+      expect(errors).to eq(["Not in this team's squad: #{outsider.id}."])
     end
   end
 
