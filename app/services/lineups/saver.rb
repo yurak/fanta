@@ -11,15 +11,17 @@ module Lineups
     end
 
     def call
-      Lineup.transaction do
-        Tour.lock.find_by(id: attributes[:tour_id])
-        refusals.any? ? Result.new(nil, refusals) : Result.new(save_lineup, [])
-      end
+      Lineup.uncached { Lineup.transaction { save_under_lock } }
     end
 
     private
 
     attr_reader :user, :attributes, :code
+
+    def save_under_lock
+      Tour.lock.find_by(id: attributes[:tour_id])
+      refusals.any? ? Result.new(nil, refusals) : Result.new(save_lineup, [])
+    end
 
     def draft
       @draft ||= Draft.new(user, **attributes)

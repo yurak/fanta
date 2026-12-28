@@ -152,6 +152,26 @@ RSpec.describe Lineups::Saver do
     end
   end
 
+  describe 'a primed query cache' do
+    # raw_connection, because a write through ActiveRecord would clear the cache and prove nothing
+    def lock_behind_the_cache
+      Tour.connection.raw_connection.exec("UPDATE tours SET status = #{Tour.statuses[:locked]} WHERE id = #{tour.id}")
+    end
+
+    def save_after_priming
+      ActiveRecord::Base.cache do
+        Lineups::Draft.new(user, **attributes).tap { |draft| [draft.errors, code] }
+        lock_behind_the_cache
+        save
+      end
+    end
+
+    it 'sees the tour locked after the earlier reads', :aggregate_failures do
+      expect(save_after_priming.errors).to eq(["Tour #{tour.id} is closed for lineups."])
+      expect(Lineup.count).to eq(0)
+    end
+  end
+
   describe 'the lock' do
     def statements(&)
       list = []
