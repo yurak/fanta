@@ -55,16 +55,28 @@ RSpec.describe Lineups::Validator do
     it { expect(errors).to eq([:outside_pool]) }
   end
 
-  context 'with a fanta tour and a player outside the round' do
+  context 'with a fanta tour' do
     let(:tournament) { create(:fanta_tournament) }
     let(:tour) { create(:set_lineup_tour, tournament_round: create(:tournament_round, tournament: tournament)) }
     let(:players) { create_list(:player, 2, club: create(:club)) }
-    let(:ids) { [players.first.id, create(:player, club: create(:club)).id] }
     let(:count) { 2 }
 
     before { create(:tournament_match, tournament_round: tour.tournament_round, host_club: players.first.club) }
 
-    it { expect(errors).to eq([:outside_pool]) }
+    context 'with a team player outside the round' do
+      let(:outsider) { create(:player, club: create(:club)) }
+      let(:ids) { [players.first.id, outsider.id] }
+
+      before { team.players << outsider }
+
+      it { expect(errors).to eq([:outside_pool]) }
+    end
+
+    context 'with a round player who is not in the team' do
+      let(:ids) { [players.first.id, create(:player, club: players.first.club).id] }
+
+      it { expect(errors).to eq([]) }
+    end
   end
 
   context 'with a national tour' do
