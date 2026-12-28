@@ -1,0 +1,6 @@
+- questions = team.assistant_questions.where(tour: team.assistant_tour).recent.to_a
+- players = assistant_lineup_players(questions)
+= render 'teams/assistant_form', team: team, back_to: 'tab'
+= link_to t('teams.assistant.log.open'), team_assistant_questions_path(team), class: 'assistant-log-link'
+.assistant-questions
+  = render partial: 'assistant_questions/question', collection: questions, as: :question, locals: { players: players }

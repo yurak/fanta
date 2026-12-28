@@ -1,7 +1,7 @@
 class TeamsController < ApplicationController
   respond_to :html, :json
 
-  helper_method :team, :transfers_league
+  helper_method :team, :transfers_league, :assistant_available?
 
   def show
     preload_team_show_associations
@@ -50,12 +50,21 @@ class TeamsController < ApplicationController
     ).find(params.expect(:id))
   end
 
+  def assistant_available?
+    return @assistant_available if defined?(@assistant_available)
+
+    @assistant_available = team.assistant_available_for?(current_user)
+  end
+
   def preload_team_show_associations
     matches = team.league_matches.to_a
     ActiveRecord::Associations::Preloader.new(records: matches, associations: %i[host guest]).call
     ActiveRecord::Associations::Preloader.new(records: matches.map(&:tour).compact.uniq, associations: :tournament_round).call
     ActiveRecord::Associations::Preloader.new(records: [team.next_match].compact, associations: %i[host guest]).call
     ActiveRecord::Associations::Preloader.new(records: team.league_lineups.to_a, associations: :tour).call
+    return unless assistant_available?
+
+    ActiveRecord::Associations::Preloader.new(records: team.players.to_a, associations: :player_absences).call
   end
 
   def team_of_user?

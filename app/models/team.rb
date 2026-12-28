@@ -16,6 +16,7 @@ class Team < ApplicationRecord
   has_many :results, dependent: :destroy
   has_many :transfers, dependent: :destroy
   has_many :notifications, dependent: :destroy
+  has_many :assistant_questions, dependent: :destroy
 
   MAX_PLAYERS = 26
   MIN_GK = 3
@@ -89,6 +90,30 @@ class Team < ApplicationRecord
     return unless league
 
     @next_round ||= league.active_tour || league.tours.inactive.first
+  end
+
+  def assistant_tour
+    return unless league
+
+    current = league.active_tour
+    return current if current&.set_lineup?
+
+    league.tours.inactive.reorder(:number).first
+  end
+
+  def assistant_available_for?(user)
+    return false unless user.admin? && user_id == user.id
+    return false if league.nil? || league.fanta? || league.tournament.national?
+
+    assistant_tour.present?
+  end
+
+  def absences_checked_at(tour)
+    club_ids = players.pluck(:club_id).uniq
+    matches = tour.tournament_round.tournament_matches.scheduled.where.not(page_url: '')
+    checks = matches.where(host_club_id: club_ids).or(matches.where(guest_club_id: club_ids)).pluck(:absences_checked_at)
+
+    checks.min if checks.all?
   end
 
   def opponent_by_match(match)

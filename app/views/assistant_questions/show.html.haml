@@ -1,0 +1,26 @@
+.page-block
+  .web-header= render 'layouts/left_nav', league: team.league
+  .web-header= render 'layouts/right_nav', league: team.league
+  .mob-header= render 'layouts/mob_header', league: team.league, title: team.human_name
+
+  .page-info.team-show
+    .team-section.assistant-page
+      .team-lists
+        .team-assistant
+          = link_to "← #{t('teams.assistant.log.back_log')}", team_assistant_questions_path(team), class: 'assistant-log-link'
+          .assistant-tour
+            = t('teams.assistant.log.tour', number: question.tour.number)
+            = render 'status', question: question
+          .assistant-checked-at= local_time(question.created_at, '%d.%m.%Y %H:%M:%S')
+          = render 'question', question: question
+          - if question.error.present?
+            .assistant-note.assistant-note-failed= question.error
+          - if @calls.empty?
+            .assistant-note.assistant-note-pending= t('teams.assistant.log.no_calls')
+          - @calls.each.with_index(1) do |call, number|
+            = render 'call', call: call, number: number
+
+  .portrait-footer{ class: "portrait-footer-#{team.league.mantra?}" }
+    = render 'layouts/league_links', league: team.league
+
+= render 'teams/assistant_polling'

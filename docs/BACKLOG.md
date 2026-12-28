@@ -251,7 +251,8 @@ lower-risk early wins; the write-critical/real-time ones (lineup, auction) booke
   button kept for cash and for the cases that always turn up. Note the fees page is also the one
   that falls over on a missing tournament logo, so it is already load-bearing.
 
-- **Player statuses** (injury / suspension / doubtful) shown when setting a lineup.
+- **Player statuses** (injury / suspension / doubtful) shown when setting a lineup. The data lives in
+  `player_absences` and the assistant tab of the team page shows it; only the lineup page is left.
 - **Break a tied auction bid by league position** — on the intermediate auctions (everything after
   the primary one), when the highest bid for a player is matched, give him to the team standing
   *lower* in the table at that moment, i.e. the worse-placed one. Today nobody gets him:

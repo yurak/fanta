@@ -323,6 +323,81 @@ RSpec.describe Scores::Injectors::FotmobMatch do
     end
   end
 
+  describe '#call storing absences' do
+    let(:run_mode) { :schedule }
+    let(:finished_status) { { 'started' => false, 'finished' => false } }
+    let(:injector) { described_class.new(match, run_mode: run_mode) }
+    let!(:player) { create(:player, club: match.host_club, fotmob_id: 123) }
+    let(:match_data) do
+      {
+        'general' => { 'leagueRoundName' => round_name },
+        'header' => { 'status' => finished_status },
+        'content' => {
+          'lineup' => {
+            'homeTeam' => { 'id' => 1, 'unavailable' => [{ 'id' => 123, 'unavailability' => { 'type' => 'injury' } }] },
+            'awayTeam' => { 'id' => 2 }
+          }
+        }
+      }
+    end
+    let(:round_name) { match.tournament_round.number.to_s }
+
+    before { injector.call }
+
+    context 'when run_mode is :schedule' do
+      it 'stores the absence' do
+        expect(player.player_absences.sole).to be_injury
+      end
+    end
+
+    context 'when the match has started' do
+      let(:finished_status) { { 'started' => true, 'finished' => false, 'scoreStr' => '0 - 0' } }
+
+      it 'stores nothing' do
+        expect(player.player_absences).to be_empty
+      end
+    end
+
+    context 'with a national tournament' do
+      let(:match) do
+        tournament = create(:tournament, :with_national_teams)
+        create(:national_match, page_url: '/matches/x/1#2',
+                                tournament_round: create(:tournament_round, tournament: tournament),
+                                host_team: tournament.national_teams.first,
+                                guest_team: tournament.national_teams.second)
+      end
+      let!(:player) { create(:player, fotmob_id: 123) }
+
+      it 'stores nothing' do
+        expect(player.player_absences).to be_empty
+      end
+    end
+
+    context 'when the fetched data belongs to a different round' do
+      let(:round_name) { (match.tournament_round.number + 1).to_s }
+
+      it 'stores nothing' do
+        expect(player.player_absences).to be_empty
+      end
+    end
+
+    context 'when run_mode is :live' do
+      let(:run_mode) { :live }
+
+      it 'stores nothing' do
+        expect(player.player_absences).to be_empty
+      end
+    end
+
+    context 'when run_mode is :final' do
+      let(:run_mode) { :final }
+
+      it 'stores nothing' do
+        expect(player.player_absences).to be_empty
+      end
+    end
+  end
+
   describe '#correct_round?' do
     subject { injector.send(:correct_round?) }
 

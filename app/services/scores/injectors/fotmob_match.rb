@@ -19,6 +19,17 @@ module Scores
 
       private
 
+      def refresh_schedule
+        super
+        sync_absences
+      end
+
+      def sync_absences
+        return if match.tournament_round.tournament.national? || status['started'] || !correct_round?
+
+        PlayerAbsences::Syncer.call(match, match_data.dig('content', 'lineup'))
+      end
+
       def update_round_players
         if match.tournament_round.tournament.national?
           update_side(round_players.by_national_team(match.host_team_id), conceded_for(home: true))

@@ -330,6 +330,128 @@ RSpec.describe Team do
     end
   end
 
+  describe '#assistant_tour' do
+    def tour(number, status)
+      create(:tour, league: team.league, number: number, status: status)
+    end
+
+    it 'is the tour open for lineups' do
+      tour(1, :inactive)
+      open_tour = tour(2, :set_lineup)
+
+      expect(team.assistant_tour).to eq(open_tour)
+    end
+
+    it 'is the inactive tour with the lowest number while one is being played' do
+      tour(1, :locked)
+      tour(3, :inactive)
+      upcoming = tour(2, :inactive)
+
+      expect(team.assistant_tour).to eq(upcoming)
+    end
+
+    it 'is nil when no tour is left to set up' do
+      tour(1, :locked)
+      tour(2, :closed)
+
+      expect(team.assistant_tour).to be_nil
+    end
+
+    it 'is nil without a league' do
+      expect(build(:team, league: nil).assistant_tour).to be_nil
+    end
+  end
+
+  describe '#assistant_available_for?(user)' do
+    let(:admin) { create(:admin) }
+    let(:team) { create(:team, user: admin) }
+
+    before { create(:set_lineup_tour, league: team.league) if team.league }
+
+    it 'is true for an admin on his own team' do
+      expect(team.assistant_available_for?(admin)).to be(true)
+    end
+
+    it 'is false for an admin on another team' do
+      expect(team.assistant_available_for?(create(:admin))).to be(false)
+    end
+
+    it 'is false for an owner who is not an admin' do
+      admin.customer!
+
+      expect(team.assistant_available_for?(admin)).to be(false)
+    end
+
+    it 'is false without a tour to set up' do
+      team.league.tours.each(&:closed!)
+
+      expect(team.reload.assistant_available_for?(admin)).to be(false)
+    end
+
+    it 'is false in a fanta league' do
+      team.league.tournament.fanta!
+
+      expect(team.assistant_available_for?(admin)).to be(false)
+    end
+
+    it 'is false in a national-team tournament' do
+      create(:national_team, tournament: team.league.tournament)
+
+      expect(team.assistant_available_for?(admin)).to be(false)
+    end
+
+    it 'is false without a league' do
+      expect(create(:team, user: admin, league: nil).assistant_available_for?(admin)).to be(false)
+    end
+  end
+
+  describe '#absences_checked_at(tour)' do
+    let(:tour) { create(:set_lineup_tour, league: team.league) }
+    let(:players) { create_list(:player, 2) }
+
+    before { players.each { |player| create(:player_team, team: team, player: player) } }
+
+    def match(host_club, checked_at, **)
+      create(:tournament_match, tournament_round: tour.tournament_round, host_club: host_club,
+                                page_url: '/matches/x', absences_checked_at: checked_at, **)
+    end
+
+    it 'is the oldest check among the matches of the squad' do
+      oldest = match(players.first.club, 3.hours.ago)
+      match(create(:club), 1.hour.ago, guest_club: players.last.club)
+
+      expect(team.absences_checked_at(tour)).to eq(oldest.reload.absences_checked_at)
+    end
+
+    it 'is nil while one of them was never checked' do
+      match(players.first.club, 1.hour.ago)
+      match(players.last.club, nil)
+
+      expect(team.absences_checked_at(tour)).to be_nil
+    end
+
+    it 'leaves out matches of other clubs, of other rounds and without a page' do
+      checked = match(players.first.club, 1.hour.ago)
+      match(create(:club), nil)
+      match(players.last.club, nil, tournament_round: create(:tournament_round))
+      match(players.last.club, nil, page_url: '')
+
+      expect(team.absences_checked_at(tour)).to eq(checked.reload.absences_checked_at)
+    end
+
+    it 'leaves out matches that have started or finished, which are no longer refreshed' do
+      checked = match(players.first.club, 1.hour.ago)
+      match(players.last.club, nil, status: :finished)
+      match(players.last.club, 5.days.ago, status: :live)
+
+      expect(team.absences_checked_at(tour)).to eq(checked.reload.absences_checked_at)
+    end
+
+    it 'is nil without matches' do
+      expect(team.absences_checked_at(tour)).to be_nil
+    end
+  end
+
   describe '#opponent_by_match(match)' do
     context 'when team is host' do
       it 'returns guest team' do

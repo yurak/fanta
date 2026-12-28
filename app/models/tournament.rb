@@ -4,6 +4,7 @@ class Tournament < ApplicationRecord
   has_many :leagues, dependent: :destroy
   has_many :links, -> { order(:id) }, dependent: :destroy, inverse_of: :tournament
   has_many :national_teams, dependent: :destroy
+  has_many :player_absences, dependent: :destroy
   has_many :player_season_stats, dependent: :destroy
   has_many :tournament_rounds, dependent: :destroy
   has_many :standings, dependent: :destroy

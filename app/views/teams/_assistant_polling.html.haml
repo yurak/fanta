@@ -1,0 +1,43 @@
+:javascript
+  $(document).ready(function() {
+    // The next request is scheduled only after the previous one ends, whatever its outcome, so a
+    // failed one costs a tick and slow ones never pile up. A question fails on its own after five
+    // minutes, so nothing is worth waiting for past the sixth.
+    var pollUntil = Date.now() + 6 * 60 * 1000;
+
+    function pollQuestion(question) {
+      var missing = false;
+
+      setTimeout(function() {
+        $.ajax({ url: question.attr("data-poll-url"), dataType: "html", timeout: 10000 })
+          .done(function(html) {
+            var updated = $($.parseHTML(html)).filter(".assistant-question");
+
+            // A lost session or a closed tour answers with a redirect, which jQuery follows and
+            // hands over as a whole page.
+            if (!updated.length) {
+              window.location.reload();
+              return;
+            }
+
+            question.replaceWith(updated);
+            question = updated;
+
+            // The calls under the answer show up only after a reload.
+            if ($(".assistant-page").length && !question.attr("data-poll-url")) window.location.reload();
+          })
+          .fail(function(xhr) {
+            missing = xhr.status === 404;
+          })
+          .always(function() {
+            var over = missing || Date.now() >= pollUntil;
+
+            if (!over && question.attr("data-poll-url")) pollQuestion(question);
+          });
+      }, 3000);
+    }
+
+    $(".assistant-question[data-poll-url]").each(function() {
+      pollQuestion($(this));
+    });
+  });

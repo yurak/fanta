@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_23_200000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_130000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -34,6 +34,46 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_200000) do
     t.integer "article_tag_id"
     t.string "internal_image_url"
     t.integer "status", default: 0, null: false
+  end
+
+  create_table "assistant_calls", force: :cascade do |t|
+    t.bigint "assistant_question_id", null: false
+    t.string "model"
+    t.string "message_id"
+    t.string "stop_reason"
+    t.string "error"
+    t.integer "input_tokens", default: 0, null: false
+    t.integer "output_tokens", default: 0, null: false
+    t.decimal "cost", precision: 10, scale: 6
+    t.integer "duration_ms", default: 0, null: false
+    t.text "system", null: false
+    t.text "prompt", null: false
+    t.text "response"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["assistant_question_id"], name: "index_assistant_calls_on_assistant_question_id"
+  end
+
+  create_table "assistant_questions", force: :cascade do |t|
+    t.bigint "team_id", null: false
+    t.bigint "user_id", null: false
+    t.bigint "tour_id", null: false
+    t.text "question", null: false
+    t.integer "status", default: 0, null: false
+    t.text "reply"
+    t.string "formation"
+    t.jsonb "lineup", default: [], null: false
+    t.jsonb "risks", default: [], null: false
+    t.boolean "lineup_rejected", default: false, null: false
+    t.string "error"
+    t.string "model"
+    t.integer "input_tokens", default: 0, null: false
+    t.integer "output_tokens", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["team_id", "tour_id", "created_at"], name: "index_assistant_questions_on_team_tour_created_at"
+    t.index ["tour_id"], name: "index_assistant_questions_on_tour_id"
+    t.index ["user_id"], name: "index_assistant_questions_on_user_id"
   end
 
   create_table "auction_bids", force: :cascade do |t|
@@ -321,6 +361,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_200000) do
     t.index ["team_id"], name: "index_notifications_on_team_id"
   end
 
+  create_table "player_absences", force: :cascade do |t|
+    t.bigint "player_id", null: false
+    t.bigint "tournament_id", null: false
+    t.integer "kind", default: 0, null: false
+    t.string "expected_return", default: "", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["player_id", "tournament_id"], name: "index_player_absences_on_player_id_and_tournament_id", unique: true
+    t.index ["tournament_id"], name: "index_player_absences_on_tournament_id"
+  end
+
   create_table "player_bids", force: :cascade do |t|
     t.bigint "auction_bid_id"
     t.bigint "player_id"
@@ -594,6 +645,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_200000) do
     t.integer "status", default: 0, null: false
     t.integer "live_minute"
     t.text "incidents_data"
+    t.datetime "absences_checked_at"
     t.index ["guest_club_id"], name: "index_tournament_matches_on_guest_club_id"
     t.index ["host_club_id"], name: "index_tournament_matches_on_host_club_id"
     t.index ["tournament_round_id"], name: "index_tournament_matches_on_tournament_round_id"
@@ -793,6 +845,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_200000) do
     t.index ["user_id"], name: "index_wishlists_on_user_id"
   end
 
+  add_foreign_key "assistant_calls", "assistant_questions"
+  add_foreign_key "assistant_questions", "teams"
+  add_foreign_key "assistant_questions", "tours"
+  add_foreign_key "assistant_questions", "users"
   add_foreign_key "auction_bids", "auction_rounds"
   add_foreign_key "auction_bids", "teams"
   add_foreign_key "auction_rounds", "auctions"
@@ -813,6 +869,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_200000) do
   add_foreign_key "national_matches", "tournament_rounds"
   add_foreign_key "national_teams", "tournaments"
   add_foreign_key "notifications", "teams"
+  add_foreign_key "player_absences", "players"
+  add_foreign_key "player_absences", "tournaments"
   add_foreign_key "player_bids", "auction_bids"
   add_foreign_key "player_bids", "players"
   add_foreign_key "player_requests", "players"

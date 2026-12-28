@@ -11,11 +11,13 @@
   .team-data-web
     = render 'team_data_section', team: team
   .team-lists
-    .team-lists-tabs
+    .team-lists-tabs{ class: ('team-lists-tabs-wide' if assistant_available?) }
       #overview.team-lists-tab-item= t('teams.overview')
       #players.team-lists-tab-item.team-lists-tab-active= t('teams.players')
       #games.team-lists-tab-item= t('teams.games')
       #transfers.team-lists-tab-item= t('teams.transfers')
+      - if assistant_available?
+        #assistant.team-lists-tab-item= t('teams.assistant.tab')
     .team-lists-content
       .team-list.team-overview
         = render 'team_data_section', team: team
@@ -134,6 +136,12 @@
                   %img{ src: transfer.player.club.logo_path, onerror: "this.onerror=null;this.src='#{image_path('default_logo.png')}'" }
                   .team-player-param-item.team-player-link
                     = image_tag('icons/arrow_right.svg')
+      - if assistant_available?
+        .team-list.team-assistant
+          = render 'assistant', team: team
+
+- if assistant_available?
+  = render 'teams/assistant_polling'
 
 :javascript
   $(document).ready(function() {
@@ -147,10 +155,11 @@
 
     // The season picker reloads the page, so the tab has to come back with it — otherwise the
     // choice lands on the Players tab and the transfers the user was reading are out of sight.
-    var known = ["overview", "players", "games", "transfers"];
+    var known = ["overview", "players", "games", "transfers", "assistant"];
     var fromHash = window.location.hash.replace("#", "");
 
-    openTab(known.indexOf(fromHash) >= 0 ? fromHash : "players");
+    // The assistant tab is not on every page, so a known name is not enough to open it.
+    openTab(known.indexOf(fromHash) >= 0 && document.getElementById(fromHash) ? fromHash : "players");
 
     $(".team-lists-tab-item").click(function(){
       openTab(this.id);
