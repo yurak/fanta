@@ -218,7 +218,18 @@ Flip it *after* the deploy has built the bundle under the new Ruby, not before: 
 app with that Ruby, and `Gemfile`'s `ruby '3.4.13'` makes an old bundle refuse to boot.
 `passenger` is not a runtime gem — only `capistrano-passenger`, in the dev group.
 
-**Staging done 2026-11-23** (`54.171.16.152`, a separate box that mirrors production: Ubuntu 22.04.3,
+**Staging was replaced on 2026-12-26**, the same day as the production box and before the cutover —
+`54.74.106.206` (Elastic IP), `i-03d4d56d36e0a8a92`, Ubuntu 24.04.5, Ruby 3.4.13 **with YJIT**,
+nginx 1.24, Passenger 6.3.1, Node 24.24.0, psql 18.7, Alloy labelled `env="staging"`. The old box
+`i-0af45c2a15125c61f` is stopped, not terminated. See `docs_local/NEW_BOX_BUILD.md`.
+
+Worth recording because it undercuts the word "mirrors" below: by 2026-12-26 staging had Passenger
+**6.2.2** against production's 6.0.18 and psql 18 against production's 14, i.e. the rehearsal box
+had drifted AHEAD of the thing it was rehearsing, and the 6.2.2 upgrade it was meant to prove was
+never carried to production. A mirror is a claim that has to be re-checked, not a property a box
+keeps.
+
+**Staging first upgraded 2026-11-23** (then `54.171.16.152`, a separate box that mirrored production: Ubuntu 22.04.3,
 system RVM in `/usr/local/rvm`, nginx 1.18, one app, Node v20.9.0, 3.8 G RAM). Ruby 3.4.13 built
 against the system OpenSSL 3.0.2 with a plain `rvm install` — the `--with-openssl-dir` dance is a
 Homebrew problem only. Gemset `fanta` + bundler 2.4.21 in place, and `cap staging rvm:check` now
@@ -340,6 +351,17 @@ ever attempted, but it does not need recreating on a new machine.
 RVM + the target Ruby + Node + nginx/Passenger, deploy to it, copy `shared/public` (125 M) and
 `shared/config`, then move the Elastic IP across. The database is RDS and is not involved.
 
+**Why 24.04 and not 26.04, decided 2026-12-26.** The console offers 26.04 LTS by default and it is
+not disqualified: Phusion publishes a `resolute` suite (Passenger up to 6.3.1, the same ceiling as
+`noble`), pgdg has `resolute-pgdg`, and NodeSource moved to a distro-independent `nodistro` suite
+years ago. It was rejected on two counts. Phusion's `noble` module **pins the nginx ABI exactly**
+(`nginx-common >= 1.24.0-2ubuntu7.1, << 1.24.1`) while the `resolute` package carries no version
+bound at all — and a Passenger module that does not match its nginx is precisely what took
+production down for six minutes on 2026-11-24. Second, the build inventory in
+`docs_local/NEW_BOX_BUILD.md` was taken against 24.04; on 26.04 its glibc, OpenSSL and nginx package
+names become guesses. 24.04 runs to 2029-04, which is far enough out that the extra two years 26.04
+would buy do not pay for either risk. Launched from `ami-06425da233ee9182e` (Canonical, 2026-12-18).
+
 **Size it the same — `t3.xlarge`, 4 vCPU, 16 G RAM — with a 40–60 G root instead of 16 G.** Only
 the disk is short. Measured on 2026-11-01: 2.5 G of 15.8 G RAM in use, swap untouched across 19
 days of uptime, and Passenger capped at a pool of 6 processes of roughly 105 M, so the application
@@ -421,9 +443,99 @@ Node 24 and build the box at leisure; aim the cutover at **Jan 6-8 or Jan 10-12*
 new instance has been serving smoke tests for a week. Jan 12-15 is longer still if more rehearsal is
 wanted.
 
+**What was actually decided (2026-12-26): Dec 29, 18:30 UTC.** The box was built on Dec 26 rather
+than in January, which collapsed the argument above — the reason to wait was that nothing was
+prepared, and three days later everything was. The chosen moment sits just past the end of the
+Dec 27 → Dec 29 16:30 window in the table, so it is NOT a deadline-free slot: the english block
+plays on Dec 29. That is tolerable only because an EIP reassociation is seconds of downtime and
+reverses in seconds, which a rebuild never did.
+
 ### Cutover runbook
 
 Build and verify at leisure; the window itself is short. Order matters in exactly one place.
+
+#### On the day — agreed 2026-12-29, 18:30 UTC (20:30 Kyiv)
+
+Both boxes are built and deployed. The identifiers, so none of this has to be looked up under time
+pressure:
+
+| | old (live) | new |
+|---|---|---|
+| instance | `i-04360977672de3a62`, eu-west-1b | `i-0600eefccae5fa025`, eu-west-1a |
+| address | `46.137.168.55` (EIP `eipalloc-044ee88a085e3e0c2`) | `18.201.116.215` |
+| private / Loki `host` | `ip-172-31-39-196` | `ip-172-31-19-133` |
+| code, 12-29 17:00 | `bc8b87c` (Release 5.7.0) | `bc8b87c` — the same |
+| crontab | 16 entries, live | 0 entries |
+| disk | 16 G | 46 G, 39 G free |
+| ruby / node | 3.4.13, node 20 | 3.4.13 with YJIT, node 24.24.0 |
+
+**Pre-flight, changing nothing.** `/` and `/players` answer 200 by IP with a `Host:` header;
+`crontab -l` on the new box says *no crontab*; `REVISION` matches the live box; nginx listens on
+`:443` and the mapped passenger module has no `(deleted)` marker. For YJIT ask
+`ruby -e 'p RubyVM::YJIT.respond_to?(:enabled?)'` — a bare `RubyVM::YJIT.enabled?` on a plain
+`ruby` answers "not running in this process" and reads exactly like a box built without it, which
+is how this box was misreported on 12-29.
+
+Audited the same afternoon on the new box: `shared/public` 130 M, `master.key` and
+`application.yml` in `shared/config`, `HC_PING_KEY` in `~/.profile`, Alloy active with its token
+file, the `cloud-init-hold` apt pin, a Let's Encrypt certificate for `mantrafootball.org`,
+`passenger_ruby` at the 3.4.13 wrapper in **both** nginx files, the four Passenger packages held,
+and no `(deleted)` marker. Still unproven, and worth doing in the window: that Alloy's lines are
+arriving in Loki (prove it with a marked request, not by eyeballing recency) and that Rollbar
+reports from the new box.
+
+**Then, in this order and no other** — revised on the afternoon of 12-29, once both boxes were
+already serving `bc8b87c`:
+
+1. **Wait for the lineups, not for the clock.** `Tour.locked.where(lineups_generated: false).count`
+   must be **0**. A deadline is followed by up to ~11 minutes of cron work — `tours:lock_deadline`
+   on `0,5,10…` locks the tours, then `tours:generate_lineups` on `1,6,11…` clones a lineup for
+   every manager who set none — and pulling cron in the middle of it leaves those managers with no
+   lineup for a round that is already locked. Tonight that is live: england's deadline is 18:00 UTC
+   (57 tours), england_3's is 18:15 (5), so the last expected generation is **18:26**, four minutes
+   before the switch. An earlier draft of this section asked for deadlines to be kept out of
+   18:00–19:30 UTC; they are not, so the count is the gate.
+2. **`crontab -r` on the OLD box, `46.137.168.55`.** First, always. Both boxes share one RDS and
+   `auction_rounds:process` is not idempotent, so two crontabs at once corrupts data rather than
+   causing downtime — the one failure here that is not reversible. On 2026-12-26 a deploy to the new
+   box left 16 jobs live against production for nine minutes; the damage audit came back clean, but
+   that was luck, not a margin. Keep a copy first: `crontab -l > /tmp/crontab.bak`, since `crontab -r`
+   neither asks nor leaves one.
+3. **Check nothing is still running** before handing the crontab over:
+   `pgrep -af 'rake tours:|rake auction_rounds:'`. Removing the crontab does not kill a task already
+   in flight, and the lock files that keep tasks from overlapping are per-box.
+4. **Install the crontab on the new box** — `cd /var/www/fanta/current && bundle exec whenever
+   --update-crontab fanta --set environment=production`, which takes seconds. A deploy does the same
+   thing and takes two minutes; it is no longer needed for anything else, because the new box is
+   already on the same revision as the live one.
+5. **Reassociate the EIP** from the old instance to `i-0600eefccae5fa025`. The `fanta-ops` IAM user
+   has neither `AllocateAddress` nor `AssociateAddress` — verified 2026-12-26 and again 12-29 by dry
+   run — so this step is the **user's**, in the EC2 console under Network & Security → Elastic IPs →
+   Actions → Associate, with *Allow this Elastic IP address to be reassociated* ticked. Two things
+   happen in that instant: the new box loses `18.201.116.215`, and the old box is given a **new**
+   auto-assigned address (its subnet has auto-assign on), so it is no longer reachable at the one
+   you have been using. Look its new address up before you need it.
+6. **Confirm the domain serves the new box**, and **prove exactly one crontab exists**: 16 jobs on
+   the new box, none on the old.
+
+**Why cron moves before the address, which reverses steps 2-5 of the older draft.** The crontab has
+nothing to do with the IP — the tasks talk to RDS directly — so doing the handover back to back
+shrinks the gap from however long the console step takes to a few seconds, and "exactly one machine
+holds the crontab" still holds at every instant. The 2-minute job is `auction_rounds:process`, and
+that is the one worth shortening a gap for. **`tours:live_inject` is every 15 minutes**, not every
+two — FotMob serves its page with `max-age=600`, so a shorter step is answered with the copy the
+previous poll created — which means live scoring tolerates a gap of minutes without noticing. Said
+otherwise on the night and corrected here: a live match was the reason given for hurrying, and it
+was not one. No data is lost either way — a `live` match is driven to `finished` by continued
+polling regardless of kickoff.
+
+**Afterwards.** Stop the old instance, do not terminate it — it is the rollback for a week. Leave
+its Alloy running for the same reason, and read dashboards with `host="ip-172-31-19-133"` pinned
+until it is switched off for good (backlog item 17).
+
+**Rollback.** Reassociate the EIP back, and move the crontab back with it, under the same
+one-machine rule. The old box is untouched and running throughout; nothing in this sequence writes
+to it except `crontab -r`, and `/tmp/crontab.bak` is the copy of what that removed.
 
 1. **The Elastic IP is already in place — done 2026-12-24.** Production runs on
    **`46.137.168.55`**, an address the account owns (`Association.IpOwnerId` is the account id, not
@@ -449,10 +561,23 @@ Build and verify at leisure; the window itself is short. Order matters in exactl
    an SSH connection to a released address: `Capfile` loads that file into `ENV` and
    `config/deploy/production.rb` reads the host from it.
 
-   Still to do here: lower the TTL again before the January cutover (it is at 60 now and can stay),
-   and take an EBS snapshot of the current root volume. The snapshot is the user's job in the
-   console, since this account has no IAM instance role, no registered SSM and no CLI credentials —
-   the only out-of-band channel is the serial console.
+   Still to do here: lower the TTL again before the January cutover (it is at 60 now and can stay).
+   Checked 2026-12-29 16:55 UTC: the EIP `46.137.168.55` is still associated with the old instance
+   `i-04360977672de3a62`, as it should be until the switch.
+
+   **An earlier draft also asked for an EBS snapshot here. It has moved to step 7, where it is
+   worth something.** Nothing in the cutover touches the old box: the rollback is pointing the
+   address back, and the machine it points at is untouched and running. A snapshot protects against
+   the step that destroys the volume, which is the termination a week later, not this.
+
+   **And one thing this step does NOT need: editing `PRODUCTION_SERVER`.** The address does not
+   change when it is reassociated — `46.137.168.55` simply starts pointing at the new box, so the
+   next `cap production deploy` lands there with no edit at all, and `SKIP_CRON` stops being needed
+   in the same moment. The warning above about updating it belongs to the 2026-12-24 attachment,
+   when the instance's *public address* changed under it. `docs_local/NEW_BOX_BUILD.md` repeats that
+   warning for the box's own copy of `application.yml`; the server copy does not carry the key at
+   all — it holds `SECRET_KEY_BASE` and the mail and Telegram secrets, while the deploy hosts live
+   only in the working copy.
 2. **Build the new box** alongside the old one, same `t3.xlarge`, 48 G gp3, and — this is not a
    detail — in **`eu-west-1a`, NOT the `eu-west-1b` the current box sits in.** Both RDS instances
    live in `eu-west-1a`, so today every row the application reads crosses an availability zone and
@@ -468,9 +593,16 @@ Build and verify at leisure; the window itself is short. Order matters in exactl
 
    ```
    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-   rvm install ruby-3.4.13 --enable-yjit
-   ruby -v    # must print +YJIT; today's production prints +PRISM only
+   rvm install ruby-3.4.13 --enable-yjit --disable-binary
+   ruby -e 'p RubyVM::YJIT.respond_to?(:enabled?)'   # true = compiled in
    ```
+
+   **`ruby -v` cannot answer this and must not be used for it.** The banner lists what is enabled in
+   that process, so a correct YJIT build still prints `+PRISM` alone, and a bare
+   `RubyVM::YJIT.enabled?` says "not running here", not "not built". Both report a good box as a
+   broken one — which is how the new instance was misread on 2026-12-29, three days after it was
+   built with YJIT. `ruby --yjit -e 'p RubyVM::YJIT.enabled?'` tests activation;
+   `rustc --version` corroborates the build. Details in *Runtimes* in `docs_local/NEW_BOX_BUILD.md`.
 
    Only the new instance. The current box is retired within days, so rebuilding its Ruby would risk
    a live machine for nothing.
@@ -496,17 +628,74 @@ Build and verify at leisure; the window itself is short. Order matters in exactl
    `/etc/nginx/sites-enabled/fanta.conf`. Getting this wrong on 2026-11-24 cost 197 HTTP 500s over
    six minutes, and nothing in the deploy fails when it happens.
 5. **Deploy and smoke-test by IP**, before any DNS or IP move: the four endpoints from MONITORING.md,
-   a React page, a lineup, an auction. Confirm uploads render, Rollbar reports, Alloy ships to Loki,
-   and `grep passenger /proc/$(cat /run/nginx.pid)/maps` has no `(deleted)` marker.
+   a React page, a lineup, an auction. Confirm uploads render, Alloy ships to Loki, and
+   `grep passenger /proc/$(cat /run/nginx.pid)/maps` has no `(deleted)` marker. Do **not** put
+   "Rollbar reports" on this list — the account is deactivated and answers every report with
+   `429 "This account has been deactivated"` (MONITORING.md), so it cannot be verified on either
+   box. Loki is the only error channel the cutover has.
 6. **Stop cron on the old box FIRST.** This is the one ordering that can corrupt data rather than
    cause downtime. Both boxes point at the same RDS, and `auction_rounds:process` is **not
    idempotent** — `AuctionRounds::Creator` run twice builds a duplicate next round. The same is true
    of anything that creates rather than updates. Exactly one machine may hold the crontab at any
    moment: `crontab -r` on the old box, then move the IP, then `whenever --update-crontab` on the new
    one (a deploy does this). Healthchecks will flag the gap; that is correct and expected.
-7. **After** — keep the old instance **stopped, not terminated**, for a week. A stopped instance
-   costs only its EBS (~$1.5/month for 16 G), which is the cheapest insurance available. Then
-   terminate, and drop the snapshot a month later. Re-point CI: `runs-on: ubuntu-24.04` in
+
+   **Do not open the window until every locked tour has its lineups.** A team that set no lineup
+   gets the previous one cloned by `Tours::LineupGenerator`, driven by `rake tours:generate_lineups`
+   — and that task takes only tours that are ALREADY `locked`, so the two crons run in sequence:
+   `tours:lock_deadline` on `0,5,10…`, then `tours:generate_lineups` on `1,6,11…`. A deadline is
+   therefore followed by up to ~11 minutes of work that must not be interrupted, and the honest
+   gate is a number, not the clock:
+
+   ```ruby
+   Tour.locked.where(lineups_generated: false).count   # must be 0 before crontab -r
+   ```
+
+   On 2026-12-29 this mattered: the cutover was set for 18:30 UTC with england deadlines at 18:00
+   (57 tours) and england_3 at 18:15 (5), which put the last expected generation at 18:26 — four
+   minutes of slack. Pulling cron early would have left 62 managers without a lineup for a round
+   that was already locked, which no later run repairs on its own.
+
+   **And `crontab -r` does not kill what is already running.** A `generate_lineups` or `live_inject`
+   in flight on the old box keeps going, and the lock files that keep those tasks from overlapping
+   are per-box — so installing the crontab on the new box while the old one is still mid-task can
+   run the same task twice, which is the exact failure this step exists to prevent. Check before
+   handing over:
+
+   ```bash
+   ssh <old box> 'pgrep -af "rake tours:|rake auction_rounds:" || echo clear'
+   ```
+
+   **One deliberate departure from the order above.** The crontab has nothing to do with the
+   address — the tasks talk to RDS directly — so `crontab -r` on the old box, the `pgrep` check,
+   and `whenever --update-crontab` on the new one can be done back to back, with the EIP moved
+   afterwards. "Exactly one machine holds the crontab" still holds at every instant, and the gap
+   shrinks from however long the console step takes to a few seconds. That matters whenever a match
+   is live: `tours:live_inject` runs every two minutes, and a long gap is a frozen scoreline on the
+   site.
+7. **Leave Alloy running on the old box, and read dashboards with `host` pinned.** Both boxes
+   ship under identical labels, so until one is switched off every ungrouped panel sums them and
+   reads as doubled traffic. Switching Alloy off at the cutover would be the wrong fix: the old box
+   is the rollback, and a rollback with no logs is not one. Pin
+   `host="ip-172-31-19-133"` in queries for the week instead, and see backlog item 17 for the
+   shutdown once the instance is stopped for good.
+8. **After** — keep the old instance **stopped, not terminated**, for a week. A stopped instance
+   costs only its EBS (~$1.5/month for 16 G), which is the cheapest insurance available.
+
+   **Snapshot the root volume BEFORE terminating, and only then terminate.** The volume is
+   `vol-092365f89a50ef15d` (`/dev/sda1` on `i-04360977672de3a62`, 16 G, attached since 2023-08-09),
+   and termination takes it with it — the snapshot is the only thing that outlives the instance, and
+   the only answer left if something nobody migrated turns out to have lived on that disk. As of
+   2026-12-29 the account holds exactly one snapshot, `snap-0d745d7f465b5d000`, taken 2026-11-30
+   before an apt upgrade: a month old, and older than the Ruby 3.4.13 move and every release since.
+   Do not count it as this one.
+
+   **It has to be done in the console.** `fanta-ops` is not authorised for `ec2:CreateSnapshot` — a
+   dry run on 2026-12-29 answered `UnauthorizedOperation`, no identity-based policy allows the
+   action — so no session can take it, and neither can the box itself: there is no IAM instance
+   role and no registered SSM.
+
+   Drop the snapshot a month after terminating. Re-point CI: `runs-on: ubuntu-24.04` in
    `.github/workflows/ci.yml`, pinned to 22.04 today precisely to match this server.
 
 **Phase 7 folds into this.** Growing the current 16 G volume to 40–60 G was the plan when the
@@ -591,9 +780,9 @@ Manager, which is built into `selenium-webdriver`.
 | 3 | Fix what it found | ~0.5–1 d | ✅ folded into phase 2 — sassc builds, so it was minutes |
 | 4 | Flip the pins | ~0.5 d | ✅ done — **seven** sites, not five |
 | 5 | Ruby on the servers | ~0.5 d + watching | ✅ staging 11-23, production 11-24, **12-min outage** |
-| 6 | Node 24 on the servers | ~0.5 d | next deadline item — 20 died 2026-04-30 |
+| 6 | Node 24 on the servers | ~0.5 d | ✅ on the new box (v24.24.0); the old one stays on 20 and is retired |
 | 7 | Disk | ~1 h (grow the volume to 40–60 G) | deferred; 3.2 G free after the cleanup |
-| 8 | Ubuntu 24.04 cutover | ~1 d + a window | not started; nothing built on 24.04 yet |
+| 8 | Ubuntu 24.04 cutover | ~1 d + a window | box built 12-26, deployed and smoke-tested 12-29; only the switch itself is left |
 | 9 | Gem catch-up | open-ended, separate | not started |
 
 Ship as separate PRs — Rails, then Ruby, then Node — so that if something surfaces in production it

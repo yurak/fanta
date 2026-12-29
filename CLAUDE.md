@@ -13,6 +13,19 @@ The feature backlog lives in [docs/BACKLOG.md](docs/BACKLOG.md) — read it for 
 priorities. Keep only planned/unfinished items: when a feature is finished, DELETE it from the
 file (do not keep a "done" section).
 
+## Reminders
+
+`docs_local/REMINDERS.md` holds scheduled work — cutover dates, things to do once something else
+has settled. Read it when you start, and if an item is due or overdue, say so.
+
+**Then ask.** An item there is a note the user left themselves, not an instruction to you: never
+start one because it is written down, however routine it looks, and least of all when it touches
+production. A `SessionStart` hook pastes the file in for the main session; a subagent gets this
+file instead, which is why the rule is written here as well.
+
+The file is in `docs_local/`, so a fresh clone will not have it. Its absence is normal and means
+nothing is scheduled — do not go looking for it elsewhere or recreate it from memory.
+
 ## Conventions
 
 Whenever you discover a non-obvious project rule, gotcha, or preferred pattern while working,
@@ -277,6 +290,14 @@ append it to this list so future sessions don't rediscover it. Keep entries shor
   needs `--enable-yjit` and Rust at build time). Rebuild or replace that Ruby — the Ubuntu
   upgrade replaces the instance — and YJIT switches itself on in production, silently, with
   its own memory appetite. Decide then, do not discover it.
+- **`ruby -v` does not say whether YJIT was compiled in, and `RubyVM::YJIT.enabled?` does not either.**
+  The banner lists what is enabled in THAT process, so a Ruby built `--enable-yjit` still prints
+  `+PRISM` alone, and `enabled?` on a plain `ruby` answers "not running here", not "not built". Both
+  read exactly like a box that was built wrong, and on 2026-12-29 that is what they were reported as
+  on the new production instance — which had YJIT all along. The two honest checks:
+  `ruby -e 'p RubyVM::YJIT.respond_to?(:enabled?)'` for the build, `ruby --yjit -e 'p RubyVM::YJIT.enabled?'`
+  for activation; `rustc --version` on the box corroborates, since YJIT cannot be built without it.
+  The application needs no flag of its own — `config.load_defaults 8.1` sets `yjit = !Rails.env.local?`.
 - Which build is running comes from `Fanta::Release` (`config/release.rb`): `VERSION` is the human
   release number, bumped by hand in the release PR of the same name, and `REVISION` is the SHA
   Capistrano writes into every release directory. The SHA is the one to trust — nothing maintains it
@@ -306,7 +327,16 @@ append it to this list so future sessions don't rediscover it. Keep entries shor
   `/etc/apt/trusted.gpg.d/`. Phusion rotates that key, so a box reverted to the old `apt-key` /
   `trusted.gpg.d` style fails with `NO_PUBKEY` on the next `apt update`; re-fetch the key into
   `/usr/share/keyrings/` rather than reaching for `apt-key`, which is deprecated and would put the
-  box back in the broken shape. Keep the four packages (`libnginx-mod-http-passenger`, `passenger`,
+  box back in the broken shape. **But Phusion's documented key URL is not the key the repository is
+  signed with.** `https://oss-binaries.phusionpassenger.com/auto-software-signing-gpg-key.txt`
+  serves `561F9B9CAC40B2F7`, while every suite — `jammy` and `noble` alike — signs its `Release`
+  with a SECOND key, `D870AB033FB45BD1` (fpr `C6F448ED4BC80A4E95257250D870AB033FB45BD1`, uid
+  "Phusion Automated Software Signing … **SHA256 signature**"), which that URL does not carry. So
+  following Phusion's own instructions on a fresh box gives `NO_PUBKEY D870AB033FB45BD1`. The key
+  is already on production at `/usr/share/keyrings/phusionpassenger.gpg`, in **keybox** format —
+  which is why `gpg --show-keys` on it answers "no valid OpenPGP data found" and you need
+  `gpg --no-default-keyring --keyring <file> --list-keys`. Copy that file from a box that works
+  rather than trusting a keyserver: it is the key that has been verifying the running Passenger. Keep the four packages (`libnginx-mod-http-passenger`, `passenger`,
   `passenger-dev`, `passenger-doc`) on `apt-mark hold` between deliberate upgrades.
 - RestClient follows 301, 302 and 307 by itself but NOT 308 — it raises
   `RestClient::PermanentRedirect` instead — and FotMob answers the bare
@@ -405,15 +435,38 @@ append it to this list so future sessions don't rediscover it. Keep entries shor
   userscript fails every import loudly, which is the intended direction. Scores that did land in the
   wrong round leave no trace in `tournament_matches` — look for `round_players` whose club has no
   FINISHED match in that round.
-- `pg_stat_statements` answers two questions wrong unless you know its shape, and both failures look
-  like real measurements. **A deploy creates new `queryid`s**: entries are re-created the moment the
-  app restarts, the pre-deploy ones freeze at their totals, and diffing against a queryid written
-  down yesterday shows zero movement on *everything* — which reads exactly like an idle site. Match
-  on query text plus `stats_since`. **And one `queryid` has several rows**, one per (userid, dbid),
-  so `WHERE queryid IN (...)` returns several per statement and any code that indexes them by
-  queryid silently keeps the last — on 2026-12-24 that made `BEGIN` look frozen at 8.5 M when the
-  real figure was 52 M. Always `SUM(calls) ... GROUP BY queryid`. Carry a control that *cannot* be
-  still (`BEGIN` on a live site) or you will not notice either one.
+- Proving a query stopped is harder than it looks, and `pg_stat_statements` produced five different
+  confident wrong answers over 2026-12-23/25. **Measure a delta between two reads, and carry a
+  control you can prove is running** — every failure below reads as "the statement is gone" and also
+  as "nobody is on the site", and only a live control tells them apart.
+  - **Cumulative totals are history, not now.** They run from `stats_reset` (May here), so they are
+    dominated by behaviour already fixed. `tournament_rounds` averaged 1.67 bn rows/day over 209 days
+    and was running at a sixteenth of that.
+  - **One `queryid` has several rows**, one per (userid, dbid). `WHERE queryid IN (...)` returns
+    several per statement and anything that indexes them by queryid keeps whichever came last — a
+    near-idle row made `BEGIN` look frozen at 8.5 M when the real figure was 52 M. Always
+    `SUM(calls) ... GROUP BY queryid`.
+  - **A deploy sometimes re-creates entries under new `queryid`s and sometimes does not.** On 12-24
+    it did, because the table sat at 4,899 of `max` 5,000 and entries were being evicted; on 12-25 it
+    did not. So neither "diff the old queryid" nor "look for a new entry" is reliable on its own —
+    find the statement by text, then diff whatever queryid it has now.
+  - **Pick the control for the code path you changed, not by eye.** `SELECT tours.* ... LEFT OUTER
+    JOIN tournament_rounds` only runs when `tours` is *not* preloaded, so it reads zero on a healthy
+    site and proves nothing. The controls that worked were the other two statements of the same
+    preload (`tours`/`tournament_rounds` by `IN`), which must move if the preload runs at all.
+
+  The confirmed result, for the shape of a good measurement: 17 minutes, `BEGIN` +2,953, the two
+  preload controls +2,184 and +2,308, and the removed statement exactly **0**.
+- The two security scanners are `bundle exec rake security` (brakeman + bundler-audit, the same
+  two commands CI runs after RuboCop), and each has a switch that decides whether it checks
+  anything at all. **Brakeman exits 0 even when it reports warnings** unless given
+  `--exit-on-warn`, so a step without it is decoration. Its DEFAULT check set is also not all of
+  it: `-A` adds the optional checks and takes this repo from 0 warnings to 40, so "brakeman is
+  green" means the default set, not a clean bill. **bundler-audit silently passes against a stale
+  `ruby-advisory-db`** — the first run here reported 2 advisories where `--update` found 105, and
+  nothing in the output says which database answered. Always `--update` in CI. Suppressions live
+  in `.bundler-audit.yml` with a reason and a way out per id; an id parked there without one is
+  how a backlog goes invisible.
 - A Loki `unwrap` range aggregation MUST carry its own `by (...)` (or sit inside `avg()`/`sum()`):
   `| logfmt` promotes EVERY field of a lograge line to a label (`path`, `user_id`, `allocations`,
   `status`, `db`, `view`...), so `quantile_over_time(0.95, ... | unwrap duration [5m])` groups by all

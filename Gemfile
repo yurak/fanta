@@ -29,7 +29,7 @@ gem 'kaminari'
 gem 'lograge'
 # telegram-bot -> httpclient requires `mutex_m`, which Ruby 3.4 moved out of the default gems
 gem 'mutex_m'
-gem 'puma', '~> 6.0'
+gem 'puma', '~> 7.2'
 gem 'rails_admin', '~> 3.3'
 gem 'rollbar'
 gem 'rails-i18n', '~> 8.0'
@@ -54,6 +54,8 @@ gem 'i18n-js'
 gem 'playwright-ruby-client'
 
 group :development, :test do
+  gem 'brakeman', require: false
+  gem 'bundler-audit', require: false
   gem 'factory_bot_rails', '6.2.0'
   # factory_bot 6.2 requires `observer`, which Ruby 3.4 moved out of the default gems
   gem 'observer'
