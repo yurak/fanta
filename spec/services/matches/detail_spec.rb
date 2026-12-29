@@ -1,0 +1,50 @@
+require 'rails_helper'
+
+RSpec.describe Matches::Detail do
+  let(:team) { create(:team, league: tour.league) }
+  let(:rival) { create(:team, league: tour.league) }
+  let(:match) { create(:match, :with_lineups_host_win, tour: tour, host: team, guest: rival) }
+  let(:row) { described_class.call(match) }
+
+  context 'when the round is closed' do
+    let(:tour) { create(:closed_tour) }
+
+    it 'fields eleven starters for each side' do
+      expect([row.host.starters.size, row.guest.starters.size]).to eq [11, 11]
+    end
+
+    # Not a literal: total_score carries the league's defence bonus on top of
+    # the eleven ratings, so pinning 88.0 here would pin that formula too.
+    it 'scores the winning side above the losing one' do
+      expect(row.host.score).to be > row.guest.score
+    end
+
+    it 'pairs each starter with the module slot of the same index' do
+      expect(row.host.starters.map(&:match_player)).to all(be_a(MatchPlayer))
+    end
+
+    it 'lists every match of the round, flagging this one' do
+      expect(row.round_matches.map(&:current)).to eq [true]
+    end
+  end
+
+  # A lineup set before the deadline is a secret, and so is the score it would
+  # produce: the web shows "vs" and the kickoff until the round locks, and
+  # Tours::LineupRows withholds the same figures for the same reason. The
+  # formation goes with them — 4-3-3 against 3-5-2 is itself a tell.
+  context 'when the round has not reached its deadline' do
+    let(:tour) { create(:set_lineup_tour) }
+
+    it 'fields nobody' do
+      expect([row.host.starters, row.guest.starters]).to eq [[], []]
+    end
+
+    it 'withholds the score, the goals and the formation' do
+      expect([row.host.score, row.host.goals, row.host.module_name]).to eq [nil, nil, nil]
+    end
+
+    it 'withholds the scores of the other matches in the round too' do
+      expect(row.round_matches.map { |strip| strip.host.score }).to eq [nil]
+    end
+  end
+end

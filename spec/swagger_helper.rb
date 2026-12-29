@@ -567,6 +567,131 @@ RSpec.configure do |config|
             },
             required: %w[leagues]
           },
+          match: {
+            type: :object,
+            description: 'One match of a fanta round: the two sides with their lineups, and ' \
+                         'the strip of the round\'s other matches. Everything a lineup would ' \
+                         'give away - the players, the score, the goals, even the formation - ' \
+                         'is absent until the round reaches its deadline.',
+            properties: {
+              id: { type: :integer, example: 102_603 },
+              deadlined: { type: :boolean, example: true,
+                           description: 'The round is locked, postponed or closed, so lineups are public' },
+              tour: {
+                type: :object,
+                properties: {
+                  id: { type: :integer, example: 25_522 },
+                  number: { type: :integer, example: 3 },
+                  status: { type: :string, example: 'closed' },
+                  deadline: { type: :string, format: :'date-time', nullable: true },
+                  league_id: { type: :integer, example: 807 },
+                  national: { type: :boolean, example: false },
+                  fanta: { type: :boolean, example: false }
+                },
+                required: %w[id number status league_id national fanta]
+              },
+              host: { '$ref' => '#/components/schemas/match_side' },
+              guest: { '$ref' => '#/components/schemas/match_side' },
+              round_matches: {
+                type: :array,
+                items: { '$ref' => '#/components/schemas/match_strip' }
+              }
+            },
+            required: %w[id deadlined tour host guest round_matches]
+          },
+          match_side: {
+            type: :object,
+            properties: {
+              team: { '$ref' => '#/components/schemas/team_slim_coded' },
+              score: { type: :number, example: 83.8, nullable: true },
+              goals: { type: :integer, example: 2, nullable: true },
+              players_with_score: { type: :integer, example: 11, nullable: true,
+                                    description: 'Starters already carrying a rating, out of eleven' },
+              module_name: { type: :string, example: '4-3-3', nullable: true },
+              starters: { type: :array, items: { '$ref' => '#/components/schemas/match_player' } },
+              subs: { type: :array, items: { '$ref' => '#/components/schemas/match_player' } }
+            },
+            required: %w[team starters subs]
+          },
+          match_player: {
+            type: :object,
+            properties: {
+              id: { type: :integer, example: 4_606_117 },
+              player: {
+                type: :object,
+                properties: {
+                  id: { type: :integer, example: 1125 },
+                  name: { type: :string, example: 'Karius', description: 'Surname only' },
+                  full_name: { type: :string, example: 'Karius Loris' },
+                  avatar_path: { type: :string, nullable: true },
+                  club_name: { type: :string, example: 'Schalke 04', nullable: true },
+                  national_team_name: { type: :string, example: 'Germany', nullable: true }
+                },
+                required: %w[id name full_name]
+              },
+              kit_path: { type: :string, nullable: true },
+              positions: { type: :array, items: { type: :string }, example: ['Dc'],
+                           description: 'The positions he is fielded in, not the ones he holds' },
+              position_malus: { type: :boolean, example: false },
+              score: { type: :number, example: 7.6 },
+              live: { type: :boolean, example: false },
+              subs_status: { type: :string, example: 'initial',
+                             enum: %w[initial get_out get_in not_in_squad] },
+              slot: {
+                type: :object, nullable: true,
+                description: 'The pitch square he occupies; absent for a substitute',
+                properties: {
+                  location: { type: :string, example: 'd1',
+                              description: 'Column a-g and row 1-5 of the formation grid' },
+                  positions: { type: :array, items: { type: :string }, example: ['Por'] }
+                },
+                required: %w[location positions]
+              },
+              bonuses: {
+                type: :object,
+                properties: {
+                  goals: { type: :integer, example: 1 },
+                  assists: { type: :integer, example: 0 },
+                  scored_penalty: { type: :integer, example: 0 },
+                  failed_penalty: { type: :integer, example: 0 },
+                  missed_goals: { type: :integer, example: 1 },
+                  missed_penalty: { type: :integer, example: 0 },
+                  caught_penalty: { type: :integer, example: 0 },
+                  conceded_penalty: { type: :integer, example: 0 },
+                  penalties_won: { type: :integer, example: 0 },
+                  own_goals: { type: :integer, example: 0 },
+                  saves: { type: :integer, example: 5 },
+                  yellow_card: { type: :boolean, example: false },
+                  red_card: { type: :boolean, example: false },
+                  cleansheet: { type: :boolean, example: false }
+                },
+                required: %w[goals assists scored_penalty failed_penalty missed_goals
+                             missed_penalty caught_penalty conceded_penalty penalties_won
+                             own_goals saves yellow_card red_card cleansheet]
+              }
+            },
+            required: %w[id player positions position_malus score live subs_status bonuses]
+          },
+          match_strip: {
+            type: :object,
+            description: 'One match of the same round, for the bar above the page.',
+            properties: {
+              id: { type: :integer, example: 102_600 },
+              current: { type: :boolean, example: false },
+              host: { '$ref' => '#/components/schemas/match_strip_side' },
+              guest: { '$ref' => '#/components/schemas/match_strip_side' }
+            },
+            required: %w[id current host guest]
+          },
+          match_strip_side: {
+            type: :object,
+            properties: {
+              team: { '$ref' => '#/components/schemas/team_slim_coded' },
+              score: { type: :number, example: 89.5, nullable: true },
+              goals: { type: :integer, example: 3, nullable: true }
+            },
+            required: %w[team]
+          },
           tournament: {
             type: :object,
             properties: {
@@ -697,7 +822,7 @@ RSpec.configure do |config|
               status: { type: :string, example: 'locked',
                         description: 'Available values: inactive, set_lineup, locked, closed, postponed' },
               league_id: { type: :integer, example: 321 },
-              deadline: { type: :string, format: :date_time, nullable: true },
+              deadline: { type: :string, format: :'date-time', nullable: true },
               tournament_round_id: { type: :integer, example: 456 },
               prev_tour_id: { type: :integer, example: 122, nullable: true },
               next_tour_id: { type: :integer, example: 124, nullable: true },

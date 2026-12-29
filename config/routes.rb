@@ -205,6 +205,7 @@ Rails.application.routes.draw do
         resource :drops, only: [:show, :update], controller: 'auction_drops'
       end
     end
+    resources :matches, only: [:show]
     resources :player_bids, only: [:show]
     resources :players, only: [:index, :show] do
       get :stats, on: :member

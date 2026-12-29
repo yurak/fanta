@@ -1,0 +1,94 @@
+module Matches
+  class Detail < ApplicationService
+    Row = Struct.new(:match, :tour, :host, :guest, :round_matches, keyword_init: true)
+    Side = Struct.new(:team, :score, :goals, :players_with_score, :module_name, :starters, :subs,
+                      keyword_init: true)
+    Slotted = Struct.new(:match_player, :slot, keyword_init: true)
+    Strip = Struct.new(:match, :host, :guest, :current, keyword_init: true)
+    StripSide = Struct.new(:team, :score, :goals, keyword_init: true)
+
+    def initialize(match)
+      @match = match
+    end
+
+    def call
+      Row.new(
+        match: match, tour: tour,
+        host: side(match.host), guest: side(match.guest),
+        round_matches: round_matches
+      )
+    end
+
+    private
+
+    attr_reader :match
+
+    def tour
+      @tour ||= match.tour
+    end
+
+    def deadlined?
+      return @deadlined if defined?(@deadlined)
+
+      @deadlined = tour.deadlined?
+    end
+
+    def side(team)
+      lineup = shown_lineup(team)
+      return Side.new(team: team, starters: [], subs: []) if lineup.nil?
+
+      Side.new(
+        team: team,
+        score: lineup.total_score.to_f,
+        goals: lineup.goals.to_i,
+        players_with_score: lineup.mp_with_score,
+        module_name: lineup.team_module&.name,
+        starters: starters(lineup),
+        subs: subs(lineup)
+      )
+    end
+
+    def shown_lineup(team)
+      return unless deadlined?
+
+      lineups[team.id]
+    end
+
+    def starters(lineup)
+      slots = lineup.team_module.slots.to_a
+
+      fielded = lineup.match_players.for_form.select { |mp| mp.real_position.present? }
+
+      fielded.each_with_index.map { |mp, index| Slotted.new(match_player: mp, slot: slots[index]) }
+    end
+
+    def subs(lineup)
+      lineup.match_players.subs_bench.map { |mp| Slotted.new(match_player: mp) }
+    end
+
+    # Every lineup of the ROUND in one query, not one find_by per team: the
+    # strip prints a score for each of the round's matches, and Match's own
+    # host_lineup/guest_lineup would go back to the database twice per match.
+    def lineups
+      @lineups ||= Lineup.where(tour_id: match.tour_id)
+                         .includes(team_module: :slots)
+                         .index_by(&:team_id)
+    end
+
+    def round_matches
+      tour.matches.includes(:host, :guest).sort_by(&:id).map do |round_match|
+        Strip.new(
+          match: round_match, current: round_match.id == match.id,
+          host: strip_side(round_match.host), guest: strip_side(round_match.guest)
+        )
+      end
+    end
+
+    def strip_side(team)
+      lineup = shown_lineup(team)
+      return StripSide.new(team: team) if lineup.nil?
+
+      StripSide.new(team: team, score: lineup.total_score.to_f, goals: lineup.goals.to_i)
+    end
+  end
+end
