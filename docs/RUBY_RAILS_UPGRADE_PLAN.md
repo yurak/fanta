@@ -521,10 +521,13 @@ already serving `bc8b87c`:
 **Why cron moves before the address, which reverses steps 2-5 of the older draft.** The crontab has
 nothing to do with the IP — the tasks talk to RDS directly — so doing the handover back to back
 shrinks the gap from however long the console step takes to a few seconds, and "exactly one machine
-holds the crontab" still holds at every instant. It matters tonight because a britain match kicks
-off at 18:00 UTC and `tours:live_inject` runs every two minutes: a long gap is a frozen scoreline
-on the site. No data is lost either way — a `live` match is driven to `finished` by continued
-polling regardless of kickoff, so the injector catches up — but users watch the page.
+holds the crontab" still holds at every instant. The 2-minute job is `auction_rounds:process`, and
+that is the one worth shortening a gap for. **`tours:live_inject` is every 15 minutes**, not every
+two — FotMob serves its page with `max-age=600`, so a shorter step is answered with the copy the
+previous poll created — which means live scoring tolerates a gap of minutes without noticing. Said
+otherwise on the night and corrected here: a live match was the reason given for hurrying, and it
+was not one. No data is lost either way — a `live` match is driven to `finished` by continued
+polling regardless of kickoff.
 
 **Afterwards.** Stop the old instance, do not terminate it — it is the rollback for a week. Leave
 its Alloy running for the same reason, and read dashboards with `host="ip-172-31-19-133"` pinned
