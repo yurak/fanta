@@ -290,6 +290,14 @@ append it to this list so future sessions don't rediscover it. Keep entries shor
   needs `--enable-yjit` and Rust at build time). Rebuild or replace that Ruby — the Ubuntu
   upgrade replaces the instance — and YJIT switches itself on in production, silently, with
   its own memory appetite. Decide then, do not discover it.
+- **`ruby -v` does not say whether YJIT was compiled in, and `RubyVM::YJIT.enabled?` does not either.**
+  The banner lists what is enabled in THAT process, so a Ruby built `--enable-yjit` still prints
+  `+PRISM` alone, and `enabled?` on a plain `ruby` answers "not running here", not "not built". Both
+  read exactly like a box that was built wrong, and on 2026-12-29 that is what they were reported as
+  on the new production instance — which had YJIT all along. The two honest checks:
+  `ruby -e 'p RubyVM::YJIT.respond_to?(:enabled?)'` for the build, `ruby --yjit -e 'p RubyVM::YJIT.enabled?'`
+  for activation; `rustc --version` on the box corroborates, since YJIT cannot be built without it.
+  The application needs no flag of its own — `config.load_defaults 8.1` sets `yjit = !Rails.env.local?`.
 - Which build is running comes from `Fanta::Release` (`config/release.rb`): `VERSION` is the human
   release number, bumped by hand in the release PR of the same name, and `REVISION` is the SHA
   Capistrano writes into every release directory. The SHA is the one to trust — nothing maintains it
