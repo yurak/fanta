@@ -567,6 +567,158 @@ RSpec.configure do |config|
             },
             required: %w[leagues]
           },
+          auction_meta: {
+            type: :object,
+            properties: {
+              number: { type: :integer, example: 2, nullable: true },
+              status: { type: :string, example: 'closed',
+                        description: 'initial, sales, blind_bids, live or closed' },
+              deadline: { type: :string, format: :'date-time', nullable: true }
+            },
+            required: %w[status]
+          },
+          auction_player: {
+            type: :object,
+            properties: {
+              id: { type: :integer, example: 13_778 },
+              name: { type: :string, example: 'Nunez', description: 'The SURNAME; first_name holds the rest' },
+              first_name: { type: :string, example: 'Darwin', nullable: true },
+              avatar_path: { type: :string, example: 'https://aws.com/players/nunez.png', nullable: true },
+              kit_path: { type: :string, example: 'https://aws.com/kits/liverpool.png', nullable: true },
+              positions: { type: :array, items: { type: :string, example: 'ST' } }
+            },
+            required: %w[id name positions]
+          },
+          auction_transfer: {
+            type: :object,
+            description: 'One player moving in or out at an auction, with what he went for',
+            properties: {
+              id: { type: :integer, example: 98_765 },
+              price: { type: :integer, example: 30 },
+              status: { type: :string, example: 'outgoing',
+                        description: 'incoming (bought), outgoing (dropped) or left (released)' },
+              player: { '$ref' => '#/components/schemas/auction_player' },
+              team: { '$ref' => '#/components/schemas/team_slim' }
+            },
+            required: %w[id price status player team]
+          },
+          auction_ranking: {
+            type: :object,
+            properties: {
+              team: { '$ref' => '#/components/schemas/team_slim' },
+              value: { type: :integer, example: 45 }
+            },
+            required: %w[team value]
+          },
+          auction_team_sales: {
+            type: :object,
+            properties: {
+              team: { '$ref' => '#/components/schemas/team_slim' },
+              net_income: { type: :integer, example: 45 },
+              dropped: { type: :array, items: { '$ref' => '#/components/schemas/auction_transfer' } },
+              left: { type: :array, items: { '$ref' => '#/components/schemas/auction_transfer' },
+                      description: 'Players released rather than sold, for nothing' }
+            },
+            required: %w[team net_income dropped left]
+          },
+          auction_purchase: {
+            type: :object,
+            description: 'A player bought at an auction, and the stage he was won in',
+            properties: {
+              id: { type: :integer, example: 98_765 },
+              price: { type: :integer, example: 30 },
+              status: { type: :string, example: 'incoming' },
+              stage: { type: :integer, example: 1, nullable: true,
+                       description: 'The auction round the winning bid was made in' },
+              player: { '$ref' => '#/components/schemas/auction_player' },
+              team: { '$ref' => '#/components/schemas/team_slim' }
+            },
+            required: %w[id price status player team]
+          },
+          auction_team_purchases: {
+            type: :object,
+            properties: {
+              team: { '$ref' => '#/components/schemas/team_slim' },
+              total_spent: { type: :integer, example: 40 },
+              bought: { type: :array, items: { '$ref' => '#/components/schemas/auction_purchase' } }
+            },
+            required: %w[team total_spent bought]
+          },
+          auction_purchases: {
+            type: :object,
+            description: 'What every team of the league bought at one auction, dearest first. ' \
+                         'stages lists the auction rounds, so a client can filter by one.',
+            properties: {
+              auction: { '$ref' => '#/components/schemas/auction_meta' },
+              stages: { type: :array, items: { type: :integer, example: 1 } },
+              current_team_id: { type: :integer, example: 5260, nullable: true,
+                                 description: 'The signed-in manager\'s team in this league, if any' },
+              teams: { type: :array, items: { '$ref' => '#/components/schemas/auction_team_purchases' } },
+              top_spenders: { type: :array, items: { '$ref' => '#/components/schemas/auction_ranking' } },
+              top_buy: { type: :array, items: { '$ref' => '#/components/schemas/auction_purchase' } }
+            },
+            required: %w[auction stages teams top_spenders top_buy]
+          },
+          auction_sales: {
+            type: :object,
+            description: 'What every team of the league let go at one auction. The signed-in ' \
+                         'manager\'s own team comes first; the rest follow by net income.',
+            properties: {
+              auction: { '$ref' => '#/components/schemas/auction_meta' },
+              teams: { type: :array, items: { '$ref' => '#/components/schemas/auction_team_sales' } },
+              top_earners: { type: :array, items: { '$ref' => '#/components/schemas/auction_ranking' } },
+              top_droppers: { type: :array, items: { '$ref' => '#/components/schemas/auction_ranking' } },
+              top_sale: { type: :array, items: { '$ref' => '#/components/schemas/auction_transfer' } }
+            },
+            required: %w[auction teams top_earners top_droppers top_sale]
+          },
+          auction_entry: {
+            type: :object,
+            description: 'One auction of a league: its main row, plus the dropping-phase row ' \
+                         'once a deadline is set. hidden marks an auction whose date is still ' \
+                         'to be decided - the web keeps those behind "Show upcoming".',
+            properties: {
+              hidden: { type: :boolean, example: false },
+              rows: { type: :array, items: { '$ref' => '#/components/schemas/auction_row' } }
+            },
+            required: %w[hidden rows]
+          },
+          auction_row: {
+            type: :object,
+            description: 'A row of the auctions index. The first half is what the web renders ' \
+                         'directly (title, status_text and date come localized and formatted); ' \
+                         'the second is the raw material a client with its own locale needs.',
+            properties: {
+              auction_id: { type: :integer, example: 1234 },
+              number: { type: :integer, example: 2, nullable: true },
+              kind: { type: :string, enum: %w[main dropping], example: 'main' },
+              href: { type: :string, example: '/leagues/807/auctions/1234' },
+              icon: { type: :string, example: '\u2696\ufe0f', description: 'An emoji, not a path' },
+              icon_active: { type: :boolean, example: false },
+              title: { type: :string, example: 'Auction #2 Intermediate' },
+              title_status: { type: :string, example: 'completed', nullable: true },
+              item_status: { type: :string, example: 'sales',
+                             description: 'The auction\'s own status: initial, sales, blind_bids, live, closed' },
+              transfers: { type: :string, example: '\U0001f504 3' },
+              transfers_count: { type: :integer, example: 3 },
+              transfers_status: { type: :string, example: 'ongoing', nullable: true },
+              status: { type: :string, example: 'ongoing',
+                        description: 'The row\'s own status: completed, ongoing, coming_soon, to_be_decided' },
+              status_text: { type: :string, example: 'Ongoing' },
+              status_icon: { type: :string, example: '/assets/icons/auctions/ongoing.svg' },
+              date: { type: :string, example: 'Fri, Dec 12, 18:00', nullable: true },
+              deadline: { type: :string, format: :'date-time', nullable: true },
+              base_date: { type: :string, example: 'Early January', nullable: true,
+                           description: 'Free text an admin writes when there is no deadline yet' },
+              rounds_started_at: { type: :string, format: :'date-time', nullable: true },
+              rounds_finished_at: { type: :string, format: :'date-time', nullable: true },
+              drops_started_at: { type: :string, format: :'date-time', nullable: true,
+                                  description: 'Five days before the deadline, on a dropping row' },
+              arrow_icon: { type: :string, example: '/assets/icons/arrow_right_link.svg' }
+            },
+            required: %w[auction_id kind href icon icon_active title item_status transfers transfers_count
+                         status status_text status_icon]
+          },
           match: {
             type: :object,
             description: 'One match of a fanta round: the two sides with their lineups, and ' \

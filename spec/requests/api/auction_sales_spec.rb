@@ -1,18 +1,6 @@
 require 'swagger_helper'
 
 RSpec.describe 'Api::AuctionSales' do
-  transfer_schema = {
-    type: :object,
-    properties: {
-      id: { type: :integer },
-      price: { type: :integer },
-      status: { type: :string },
-      player: { type: :object },
-      team: { type: :object }
-    }
-  }
-  ranking_schema = { type: :object, properties: { team: { type: :object }, value: { type: :integer } } }
-
   path '/api/leagues/{league_id}/auctions/{auction_id}/sales' do
     parameter name: 'league_id', in: :path, type: :string, description: 'League id'
     parameter name: 'auction_id', in: :path, type: :string, description: 'Auction id'
@@ -30,7 +18,6 @@ RSpec.describe 'Api::AuctionSales' do
         let(:auction_id) { auction.id }
 
         before do
-          sign_in create(:user)
           create(:team, :with_result, league: league) # a league team that dropped nobody
           drop(team_a, 30, :outgoing)
           drop(team_a, 10, :outgoing)
@@ -41,28 +28,9 @@ RSpec.describe 'Api::AuctionSales' do
 
         schema type: :object,
                properties: {
-                 data: {
-                   type: :object,
-                   properties: {
-                     auction: { type: :object },
-                     teams: {
-                       type: :array,
-                       items: {
-                         type: :object,
-                         properties: {
-                           team: { type: :object },
-                           net_income: { type: :integer },
-                           dropped: { type: :array, items: transfer_schema },
-                           left: { type: :array, items: transfer_schema }
-                         }
-                       }
-                     },
-                     top_earners: { type: :array, items: ranking_schema },
-                     top_droppers: { type: :array, items: ranking_schema },
-                     top_sale: { type: :array, items: transfer_schema }
-                   }
-                 }
-               }
+                 data: { '$ref' => '#/components/schemas/auction_sales' }
+               },
+               required: %w[data]
 
         run_test! do |response|
           data = JSON.parse(response.body)['data']
@@ -81,8 +49,6 @@ RSpec.describe 'Api::AuctionSales' do
         let(:league) { create(:league) }
         let(:league_id) { league.id }
         let(:auction_id) { create(:auction, league: create(:league)).id }
-
-        before { sign_in create(:user) }
 
         schema '$ref' => '#/components/schemas/error_not_found'
 
