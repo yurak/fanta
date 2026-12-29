@@ -3,7 +3,8 @@ module Matches
     Row = Struct.new(:match, :tour, :host, :guest, :round_matches, keyword_init: true)
     Side = Struct.new(:team, :score, :goals, :players_with_score, :module_name, :defence_bonus,
                       :starters, :subs, :not_in_squad, keyword_init: true)
-    Slotted = Struct.new(:match_player, :slot, keyword_init: true)
+    Slotted = Struct.new(:match_player, :slot, :fixture, keyword_init: true)
+    Fixture = Struct.new(:opponent, :home, keyword_init: true)
     Strip = Struct.new(:match, :host, :guest, :current, keyword_init: true)
     StripSide = Struct.new(:team, :score, :goals, keyword_init: true)
 
@@ -61,15 +62,27 @@ module Matches
 
       fielded = lineup.match_players.for_form.select { |mp| mp.real_position.present? }
 
-      fielded.each_with_index.map { |mp, index| Slotted.new(match_player: mp, slot: slots[index]) }
+      fielded.each_with_index.map { |mp, index| slotted(mp, slots[index]) }
     end
 
     def subs(lineup)
-      lineup.match_players.subs_bench.map { |mp| Slotted.new(match_player: mp) }
+      lineup.match_players.subs_bench.map { |mp| slotted(mp) }
     end
 
     def not_in_squad(lineup)
-      lineup.match_players.not_in_lineup.order(:id).map { |mp| Slotted.new(match_player: mp) }
+      lineup.match_players.not_in_lineup.order(:id).map { |mp| slotted(mp) }
+    end
+
+    def slotted(match_player, slot = nil)
+      Slotted.new(match_player: match_player, slot: slot, fixture: fixtures[match_player.club&.id])
+    end
+
+    def fixtures
+      @fixtures ||= tour.tournament_round.tournament_matches.includes(:host_club, :guest_club)
+                        .each_with_object({}) do |real_match, acc|
+        acc[real_match.host_club_id] = Fixture.new(opponent: real_match.guest_club, home: true)
+        acc[real_match.guest_club_id] = Fixture.new(opponent: real_match.host_club, home: false)
+      end
     end
 
     def lineups

@@ -31,6 +31,12 @@ RSpec.describe 'Matches' do
           # on the classic names rather than the Italian ones stored.
           codes = body['host']['starters'].flat_map { |player| player['slot']['positions'] }
           expect(codes).to all(be_in(%w[GK CB LB RB WB DM CM AM W FW ST]))
+
+          # A player off the pitch has no slot, so the app colours his chips
+          # from the positions he holds instead.
+          starter = body['host']['starters'].first
+          expect(starter['player_positions']).to all(be_in(%w[GK CB LB RB WB DM CM AM W FW ST]))
+          expect(starter['status']).to eq 'scored'
         end
       end
 

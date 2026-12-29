@@ -33,6 +33,21 @@ RSpec.describe Matches::Detail do
       expect(row.host.defence_bonus).to be > row.guest.defence_bonus
     end
 
+    # What the web shows in place of the bonuses while a player's own club has
+    # yet to kick off: "H vs <crest>".
+    context 'when a starter\'s club has a fixture of its own in the round' do
+      let(:starter) { match.host_lineup.match_players.for_form.detect { |mp| mp.real_position.present? } }
+      let!(:real_match) do
+        create(:tournament_match, tournament_round: tour.tournament_round, guest_club: starter.player.club)
+      end
+
+      it 'names the opponent and which side of the tie he is on' do
+        slotted = row.host.starters.detect { |fielded| fielded.match_player.id == starter.id }
+
+        expect([slotted.fixture.home, slotted.fixture.opponent]).to eq [false, real_match.host_club]
+      end
+    end
+
     context 'when somebody is left out of the matchday squad' do
       before do
         create(:match_player, lineup: match.host_lineup, subs_status: :not_in_squad,

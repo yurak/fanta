@@ -636,7 +636,31 @@ RSpec.configure do |config|
               kit_path: { type: :string, nullable: true },
               positions: { type: :array, items: { type: :string }, example: ['CB'],
                            description: 'The positions he is fielded in, not the ones he holds' },
+              player_positions: { type: :array, items: { type: :string }, example: %w[DM CM],
+                                  description: 'The positions he holds, whether or not he is fielded in one' },
               position_malus: { type: :boolean, example: false },
+              status: { type: :string, example: 'scored',
+                        enum: %w[scored pending absent not_played unspecified],
+                        description: 'scored: the rating stands. pending: live, awaiting a rating. ' \
+                                     'absent: live, left out of the real squad. not_played: his club ' \
+                                     'played without him. unspecified: his club has not played yet' },
+              fixture: {
+                type: :object, nullable: true,
+                description: "His club's own match this round, sent only while it is unplayed",
+                properties: {
+                  home: { type: :boolean, example: true },
+                  opponent: {
+                    type: :object,
+                    properties: {
+                      id: { type: :integer, example: 42 },
+                      code: { type: :string, example: 'OSA', nullable: true },
+                      name: { type: :string, example: 'Osasuna', nullable: true }
+                    },
+                    required: %w[id]
+                  }
+                },
+                required: %w[home opponent]
+              },
               score: { type: :number, example: 7.6, description: 'The rating before bonuses' },
               total_score: { type: :number, example: 9.6,
                              description: 'The rating with bonuses, cleansheet and position malus applied' },
@@ -677,8 +701,8 @@ RSpec.configure do |config|
                              own_goals saves yellow_card red_card cleansheet]
               }
             },
-            required: %w[id player positions position_malus score total_score live subs_status
-                         bonuses]
+            required: %w[id player positions player_positions position_malus status score
+                         total_score live subs_status bonuses]
           },
           match_strip: {
             type: :object,

@@ -6,6 +6,9 @@ class MatchPlayerSerializer < ActiveModel::Serializer
   attributes :player
   attributes :kit_path
   attributes :positions
+  attributes :player_positions
+  attributes :status
+  attributes :fixture
   attributes :score
   attributes :total_score
   attributes :subs_status
@@ -37,6 +40,27 @@ class MatchPlayerSerializer < ActiveModel::Serializer
     classic_positions(match_player.real_position_arr)
   end
 
+  def player_positions
+    classic_positions(person.positions.map(&:name))
+  end
+
+  def status
+    return 'scored' if match_player.score.to_f.positive?
+    return 'pending' if match_player.live? && match_player.round_player_in_squad?
+    return 'absent' if match_player.live? || match_player.out_of_national_squad?
+    return 'not_played' if played_round?
+
+    'unspecified'
+  end
+
+  def fixture
+    return if played_round? || object.fixture.nil?
+
+    opponent = object.fixture.opponent
+
+    { home: object.fixture.home, opponent: { id: opponent.id, code: opponent.code, name: opponent.name } }
+  end
+
   def score
     match_player.score.to_f
   end
@@ -62,6 +86,10 @@ class MatchPlayerSerializer < ActiveModel::Serializer
   end
 
   private
+
+  def played_round?
+    match_player.club_played_match? || match_player.another_tournament?
+  end
 
   def classic_positions(positions)
     positions.map { |position| Slot::POS_MAPPING.fetch(position, position) }
