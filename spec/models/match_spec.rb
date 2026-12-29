@@ -46,8 +46,8 @@ RSpec.describe Match do
 
   describe '#host_score' do
     context 'when host lineup does not exist' do
-      it 'returns nil' do
-        expect(match.host_score).to be_nil
+      it 'returns nought, as host_goals does' do
+        expect(match.host_score).to eq 0.0
       end
     end
 
@@ -62,8 +62,8 @@ RSpec.describe Match do
 
   describe '#guest_score' do
     context 'when guest lineup does not exist' do
-      it 'returns nil' do
-        expect(match.guest_score).to be_nil
+      it 'returns nought, as guest_goals does' do
+        expect(match.guest_score).to eq 0.0
       end
     end
 

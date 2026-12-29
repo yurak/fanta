@@ -36,7 +36,7 @@ const PlayerItem = ({
         <div className={styles.top}>
           <div className={styles.name}>
             <span className={styles.nameText}>
-              {first_name} {name}
+              {name} {first_name}
             </span>
             {newbie && <span className={styles.newbie}>{t("players.newbie")}</span>}
           </div>

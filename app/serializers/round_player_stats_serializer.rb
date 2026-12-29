@@ -42,7 +42,9 @@ class RoundPlayerStatsSerializer < ActiveModel::Serializer
     object.score
   end
 
-  delegate :result_score, to: :object
+  def result_score
+    object.result_score.to_d
+  end
 
   def appearances
     return unless appearances?

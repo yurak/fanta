@@ -8,7 +8,9 @@ class UsersController < ApplicationController
   helper_method :user
 
   def show
-    leagues = current_user.teams.map(&:league).compact
+    teams = current_user.teams.to_a
+    ActiveRecord::Associations::Preloader.new(records: teams, associations: :tournament).call
+    leagues = teams.map(&:league).compact
     ActiveRecord::Associations::Preloader.new(records: leagues, associations: %i[division season]).call
   end
 

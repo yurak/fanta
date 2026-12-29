@@ -64,6 +64,10 @@ class User < ApplicationRecord
     teams.any? { |team| team.league&.active? }
   end
 
+  def ordered_teams
+    teams.sort_by { |team| [team.nav_position || Float::INFINITY, team.id] }
+  end
+
   def team_by_league(league)
     teams.find_by(league_id: league&.id)
   end

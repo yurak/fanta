@@ -39,13 +39,13 @@
               .matches-bar-team
                 .matches-bar-team-param= image_tag(round_match.host.logo_path)
                 .matches-bar-team-param.matches-bar-team-name= round_match.host.code
-                .matches-bar-team-param.matches-bar-team-score= round_match.host_lineup&.total_score || 0.0
-                .matches-bar-team-param= round_match.host_lineup&.goals || 0
+                .matches-bar-team-param.matches-bar-team-score= round_match.host_score
+                .matches-bar-team-param= round_match.host_goals
               .matches-bar-team
                 .matches-bar-team-param= image_tag(round_match.guest.logo_path)
                 .matches-bar-team-param.matches-bar-team-name= round_match.guest.code
-                .matches-bar-team-param.matches-bar-team-score= round_match.guest_lineup&.total_score || 0.0
-                .matches-bar-team-param= round_match.guest_lineup&.goals || 0
+                .matches-bar-team-param.matches-bar-team-score= round_match.guest_score
+                .matches-bar-team-param= round_match.guest_goals
     .match-bar
       .match-host
         = link_to team_path(match.host) do
@@ -65,12 +65,12 @@
               - else
                 .round-match-scores-count-all= match.host_lineup&.mp_with_score
             .match-result-row-cell.round-match-score
-              = match.host_lineup&.total_score
+              = match.host_score
             .match-result-row-cell.round-match-goals
-              .round-match-host-goals= match.host_lineup&.goals
-              .round-match-guest-goals= match.guest_lineup&.goals
+              .round-match-host-goals= match.host_goals
+              .round-match-guest-goals= match.guest_goals
             .match-result-row-cell.round-match-score
-              = match.guest_lineup&.total_score
+              = match.guest_score
             .match-result-row-cell.round-match-scores-guest-count
               - if match.guest_lineup && match.guest_lineup.mp_with_score < 11
                 .round-match-scores-count= match.guest_lineup&.mp_with_score

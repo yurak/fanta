@@ -7,9 +7,11 @@ module Api
     helper_method :league
 
     def index
-      leagues = filtered_leagues.map { |l| LeagueBaseSerializer.new(l) }
+      leagues = filtered_leagues.to_a
+      with_results = league_ids_with_results(leagues)
+      data = leagues.map { |l| LeagueBaseSerializer.new(l, leagues_with_results: with_results) }
 
-      render json: { data: leagues }
+      render json: { data: data }
     end
 
     def show
@@ -29,10 +31,14 @@ module Api
     end
 
     def filtered_leagues
-      League.serial_order.includes(:division, :results, :season, :tournament, :tours).viewable
+      League.serial_order.includes(:division, :season, :tournament, :tours).viewable
             .by_season(filter[:season_id])
             .by_tournament(filter[:tournament_id])
             .without_demo_from_old_seasons
+    end
+
+    def league_ids_with_results(leagues)
+      Result.where(league_id: leagues.map(&:id)).distinct.pluck(:league_id).to_set
     end
 
     def filter

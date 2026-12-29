@@ -1,18 +1,6 @@
 require 'swagger_helper'
 
 RSpec.describe 'Api::AuctionPurchases' do
-  transfer_schema = {
-    type: :object,
-    properties: {
-      id: { type: :integer },
-      price: { type: :integer },
-      status: { type: :string },
-      player: { type: :object },
-      team: { type: :object }
-    }
-  }
-  ranking_schema = { type: :object, properties: { team: { type: :object }, value: { type: :integer } } }
-
   path '/api/leagues/{league_id}/auctions/{auction_id}/purchases' do
     parameter name: 'league_id', in: :path, type: :string, description: 'League id'
     parameter name: 'auction_id', in: :path, type: :string, description: 'Auction id'
@@ -29,8 +17,8 @@ RSpec.describe 'Api::AuctionPurchases' do
         let(:league_id) { league.id }
         let(:auction_id) { auction.id }
 
+        # No sign_in: read-only, and the phone app has no sign-in yet.
         before do
-          sign_in create(:user)
           create(:team, :with_result, league: league) # a league team that bought nobody
           buy(team_a, 30, :incoming)
           buy(team_a, 10, :incoming)
@@ -40,26 +28,9 @@ RSpec.describe 'Api::AuctionPurchases' do
 
         schema type: :object,
                properties: {
-                 data: {
-                   type: :object,
-                   properties: {
-                     auction: { type: :object },
-                     teams: {
-                       type: :array,
-                       items: {
-                         type: :object,
-                         properties: {
-                           team: { type: :object },
-                           total_spent: { type: :integer },
-                           bought: { type: :array, items: transfer_schema }
-                         }
-                       }
-                     },
-                     top_spenders: { type: :array, items: ranking_schema },
-                     top_buy: { type: :array, items: transfer_schema }
-                   }
-                 }
-               }
+                 data: { '$ref' => '#/components/schemas/auction_purchases' }
+               },
+               required: %w[data]
 
         run_test! do |response|
           data = JSON.parse(response.body)['data']

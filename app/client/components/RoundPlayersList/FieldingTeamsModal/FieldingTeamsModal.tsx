@@ -24,7 +24,7 @@ const FieldingTeamsModal = ({
           ×
         </button>
         <div className={styles.title}>
-          {[player.first_name, player.name].filter(Boolean).join(" ")}
+          {[player.name, player.first_name].filter(Boolean).join(" ")}
         </div>
         <div className={styles.subtitle}>{t("round_players_page.fielded_by")}</div>
 

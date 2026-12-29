@@ -44,6 +44,8 @@ set :linked_dirs, fetch(:linked_dirs, []).push('log', 'tmp/pids', 'tmp/cache', '
 set :rvm_ruby_version, 'ruby-3.4.13'
 set :passenger_restart_with_touch, true
 
+set :whenever_roles, -> { ENV['SKIP_CRON'] ? [] : :db }
+
 namespace :imagemagick do
   desc 'Ensure ImageMagick (convert) is installed on the server (required for logo uploads)'
   task :check do

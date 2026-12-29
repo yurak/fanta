@@ -1,25 +1,6 @@
 require 'swagger_helper'
 
 RSpec.describe 'Api::Auctions' do
-  row_schema = {
-    type: :object,
-    properties: {
-      href: { type: :string },
-      icon: { type: :string },
-      icon_active: { type: :boolean },
-      title: { type: :string },
-      title_status: { type: :string, nullable: true },
-      item_status: { type: :string },
-      transfers: { type: :string },
-      transfers_status: { type: :string, nullable: true },
-      status: { type: :string },
-      status_text: { type: :string },
-      status_icon: { type: :string },
-      date: { type: :string, nullable: true },
-      arrow_icon: { type: :string }
-    }
-  }
-
   path '/api/leagues/{league_id}/auctions' do
     parameter name: 'league_id', in: :path, type: :string, description: 'League id'
 
@@ -31,10 +12,9 @@ RSpec.describe 'Api::Auctions' do
         let(:league) { create(:league) }
         let(:league_id) { league.id }
 
-        before do
-          create(:auction, league: league, status: :sales, number: 2)
-          sign_in create(:user)
-        end
+        # No sign_in: the page it feeds is behind a login on the web, but the
+        # phone app has no sign-in yet and reads it as a guest.
+        before { create(:auction, league: league, status: :sales, number: 2, deadline: 3.days.from_now) }
 
         schema type: :object,
                properties: {
@@ -43,15 +23,10 @@ RSpec.describe 'Api::Auctions' do
                    properties: {
                      auctions: {
                        type: :array,
-                       items: {
-                         type: :object,
-                         properties: {
-                           hidden: { type: :boolean },
-                           rows: { type: :array, items: row_schema }
-                         }
-                       }
+                       items: { '$ref' => '#/components/schemas/auction_entry' }
                      }
-                   }
+                   },
+                   required: %w[auctions]
                  }
                }
 
@@ -60,14 +35,16 @@ RSpec.describe 'Api::Auctions' do
           aggregate_failures do
             expect(auctions.size).to eq(1)
             expect(auctions.first['rows'].first).to include('href', 'title', 'status', 'status_icon')
+            # The raw half of the row: what a client without our stylesheet
+            # and our locale renders from.
+            expect(auctions.first['rows'].pluck('kind')).to eq(%w[main dropping])
+            expect(auctions.first['rows'].first).to include('auction_id', 'number', 'deadline', 'transfers_count')
           end
         end
       end
 
       response 404, 'League not found' do
         let(:league_id) { 'invalid' }
-
-        before { sign_in create(:user) }
 
         schema '$ref' => '#/components/schemas/error_not_found'
 

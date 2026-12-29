@@ -12,6 +12,9 @@
     "@babel/preset-react": "^7",
     "@babel/preset-typescript": "^7",
     "@babel/runtime": "^7",
+    "@dnd-kit/core": "6.3.1",
+    "@dnd-kit/sortable": "10.0.0",
+    "@dnd-kit/utilities": "3.2.2",
     "@floating-ui/react": "^0.26",
     "@svgr/webpack": "^8.1.0",
     "@tanstack/query-sync-storage-persister": "^5",
@@ -58,7 +61,7 @@
     "webpack-cli": "4",
     "webpack-merge": "5"
   },
-  "version": "0.1.16",
+  "version": "0.1.17",
   "resolutions": {
     "cross-spawn": "^7.0.5",
     "braces": "^3.0.3",

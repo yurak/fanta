@@ -1,0 +1,148 @@
+// The same shape every other sub-page uses for its heading (AuctionSummary.module.scss): the
+// arrow and the title are one link back to where the page was opened from.
+.header {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 24px 0 8px;
+  text-decoration: none;
+  color: #181715;
+
+  &:hover {
+    text-decoration: none;
+  }
+}
+
+// The project icon rather than a literal arrow character — the auction pages still type one in,
+// but `arrow_left.svg` is the asset, and svgr serves it as a component (see PlayerPage).
+.back {
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+
+.title {
+  font-family: "Nunito ExtraBold", sans-serif;
+  font-size: 28px;
+  line-height: 36px;
+  color: #181715;
+}
+
+.subtitle {
+  font-family: "Nunito SemiBold", sans-serif;
+  font-size: 14px;
+  color: #847577;
+  margin-bottom: 32px;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 560px;
+  margin-bottom: 64px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 40px 1fr auto auto 44px;
+  align-items: center;
+  column-gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid #e5e6e4;
+  border-radius: 8px;
+  background: #fff;
+}
+
+// Lifted off the list while it is held, so it is obvious which row the pointer owns.
+.rowDragging {
+  z-index: 1;
+  border-color: #261fff;
+  box-shadow: 1px 2px 8px 0 #18171533;
+}
+
+.logo {
+  width: 40px;
+  height: 40px;
+}
+
+// The same pill the manager page puts on a league (users.scss `.manager-results-type`): lavender
+// for mantra, amber for fanta.
+.type {
+  // Height set outright rather than left to font metrics plus padding, so the pill stays 20px
+  // whatever the label.
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  margin-right: 12px;
+  border-radius: 16px;
+  background: #d8d6ff;
+  font-family: "Nunito ExtraBold", sans-serif;
+  font-size: 12px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+
+.typeFanta {
+  background: #ffebc2;
+}
+
+// The competition crest, next to the handle rather than beside the team logo: it says which
+// tournament the row belongs to, which is what tells two similarly named teams apart.
+.flag {
+  width: 24px;
+  height: 24px;
+}
+
+.names {
+  min-width: 0;
+}
+
+.team {
+  font-family: "Nunito ExtraBold", sans-serif;
+  font-size: 16px;
+  line-height: 22px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.league {
+  font-family: "Nunito SemiBold", sans-serif;
+  font-size: 13px;
+  color: #847577;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+// `touch-action: none` belongs here and nowhere else: the browser must stop treating a touch on
+// the handle as a scroll, while a touch anywhere else on the row still scrolls the page.
+.handle {
+  // Pinned to the last column: a team with no competition yet renders neither badge nor crest, and
+  // auto placement would otherwise slide the handle in next to the name.
+  grid-column: -2 / -1;
+  justify-self: end;
+  width: 44px;
+  height: 44px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #847577;
+  font-size: 20px;
+  line-height: 1;
+  cursor: grab;
+  touch-action: none;
+
+  &:hover {
+    background: #f4f4f4;
+    color: #181715;
+  }
+
+  &:active {
+    cursor: grabbing;
+  }
+}

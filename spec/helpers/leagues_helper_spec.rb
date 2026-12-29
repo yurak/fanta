@@ -66,6 +66,18 @@ RSpec.describe LeaguesHelper do
       end
     end
 
+    context 'with a precomputed set of league ids that have results' do
+      before { create(:result, league: league) }
+
+      it 'reads the answer from the set' do
+        expect(helper.league_link(league, Set[league.id])).to eq(league_results_path(league))
+      end
+
+      it 'believes an empty set over the association, so no query is needed' do
+        expect(helper.league_link(league, Set.new)).to eq(league_path(league))
+      end
+    end
+
     context 'with active tour' do
       let!(:tour) { create(:tour, league: league) }
 

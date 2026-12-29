@@ -40,8 +40,7 @@ class ApplicationController < ActionController::Base
 
     ActiveRecord::Associations::Preloader.new(
       records: [current_user],
-      associations: { teams: { league: [:tournament, :division, :season, :results, :teams,
-                                        { tours: :tournament_round }] } }
+      associations: { teams: { league: [:tournament, :division, :season, { tours: :tournament_round }] } }
     ).call
   end
 

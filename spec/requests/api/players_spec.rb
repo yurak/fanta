@@ -34,6 +34,7 @@ RSpec.describe 'Players' do # rubocop:disable RSpec/MultipleMemoizedHelpers
           league_id: { type: :integer, example: 123 },
           name: { type: :string, example: 'David' },
           position: { type: :array, items: { type: :string, example: 'RB' }, example: %w[RB WB] },
+          season_id: { type: :integer, example: 8 },
           team_id: { type: :array, items: { type: :integer, example: 44 }, example: [44, 55] },
           total_score: {
             type: :object,
@@ -83,7 +84,8 @@ RSpec.describe 'Players' do # rubocop:disable RSpec/MultipleMemoizedHelpers
       response 200, 'Success' do
         schema type: :object,
                properties: {
-                 data: { type: :array, items: { '$ref' => '#/components/schemas/player_base' } }
+                 data: { type: :array, items: { '$ref' => '#/components/schemas/player_base' } },
+                 meta: { '$ref' => '#/components/schemas/list_meta' }
                }
 
         run_test! do |response|
@@ -464,6 +466,8 @@ RSpec.describe 'Players' do # rubocop:disable RSpec/MultipleMemoizedHelpers
       tags 'Players'
       consumes 'application/json'
       produces 'application/json'
+      parameter name: 'season_id', in: :query, type: :integer, required: false,
+                description: 'Season the round stats are read for. Defaults to the player\'s current season.'
 
       response 200, 'Success' do
         let!(:player) { create(:player) }

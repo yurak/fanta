@@ -53,6 +53,34 @@ RSpec.describe User do
     end
   end
 
+  describe '#ordered_teams' do
+    let(:user) { create(:user) }
+    let!(:first) { create(:team, user: user) }
+    let!(:second) { create(:team, user: user) }
+    let!(:third) { create(:team, user: user) }
+
+    it 'keeps the creation order while nothing has been arranged' do
+      expect(user.ordered_teams).to eq([first, second, third])
+    end
+
+    it 'follows the arrangement the manager saved' do
+      third.update!(nav_position: 0)
+      first.update!(nav_position: 1)
+      second.update!(nav_position: 2)
+
+      expect(user.reload.ordered_teams).to eq([third, first, second])
+    end
+
+    # A league joined after the last arrangement has no place of its own yet, and must not jump the
+    # queue by sorting as zero.
+    it 'puts a team with no place after the arranged ones' do
+      second.update!(nav_position: 0)
+      third.update!(nav_position: 1)
+
+      expect(user.reload.ordered_teams).to eq([second, third, first])
+    end
+  end
+
   describe '#local_time(time, format)' do
     let(:time) { Time.utc(2025, 1, 2, 12, 30) }
 

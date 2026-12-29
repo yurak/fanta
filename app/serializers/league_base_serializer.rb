@@ -20,7 +20,7 @@ class LeagueBaseSerializer < ActiveModel::Serializer
   end
 
   def link
-    league_link(object)
+    league_link(object, instance_options[:leagues_with_results])
   end
 
   def results

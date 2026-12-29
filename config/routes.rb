@@ -137,6 +137,8 @@ Rails.application.routes.draw do
 
   get 'dashboard', to: 'dashboard#index'
 
+  get 'team_order', to: 'team_order#index'
+
   resources :player_bids, only: [:update]
 
   resources :match_players, only: [] do
@@ -196,12 +198,14 @@ Rails.application.routes.draw do
     resources :leagues, only: [:index, :show] do
       resources :results, only: [:index]
       resources :teams, only: [:index]
+      resources :tours, only: [:index]
       resources :auctions, only: [:index] do
         resources :sales, only: [:index], controller: 'auction_sales'
         resources :purchases, only: [:index], controller: 'auction_purchases'
         resource :drops, only: [:show, :update], controller: 'auction_drops'
       end
     end
+    resources :matches, only: [:show]
     resources :player_bids, only: [:show]
     resources :players, only: [:index, :show] do
       get :stats, on: :member
@@ -209,11 +213,19 @@ Rails.application.routes.draw do
     end
     get 'leaderboard', to: 'leaderboard#index'
     get 'dashboard', to: 'dashboard#show'
+    get 'team_order', to: 'team_order#show'
+    put 'team_order', to: 'team_order#update'
     namespace :sofascore do
       resources :matches, only: [:index, :create]
     end
     resources :seasons, only: [:index]
-    resources :teams, only: [:show]
+    resources :teams, only: [:show] do
+      get :matches, on: :member
+      get :transfers, on: :member
+    end
+    resources :tours, only: [:show] do
+      get :stats, on: :member
+    end
     resources :tournaments, only: [:index] do
       resources :divisions, only: [:index]
     end

@@ -89,7 +89,7 @@ class TournamentRound < ApplicationRecord
   end
 
   def ordered_national_matches
-    matches_by_kickoff(national_matches)
+    matches_by_kickoff(national_matches.includes(:host_team, :guest_team))
   end
 
   def ordered_tournament_matches

@@ -217,7 +217,7 @@ class Team < ApplicationRecord
   private
 
   def matches
-    @matches ||= Match.where('host_id = ? OR guest_id = ?', id, id).order(tour_id: :asc)
+    @matches ||= Match.by_team(id).order(tour_id: :asc)
   end
 
   def current_auction
