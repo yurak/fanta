@@ -1,8 +1,8 @@
 module Matches
   class Detail < ApplicationService
     Row = Struct.new(:match, :tour, :host, :guest, :round_matches, keyword_init: true)
-    Side = Struct.new(:team, :score, :goals, :players_with_score, :module_name, :starters, :subs,
-                      keyword_init: true)
+    Side = Struct.new(:team, :score, :goals, :players_with_score, :module_name, :defence_bonus,
+                      :starters, :subs, :not_in_squad, keyword_init: true)
     Slotted = Struct.new(:match_player, :slot, keyword_init: true)
     Strip = Struct.new(:match, :host, :guest, :current, keyword_init: true)
     StripSide = Struct.new(:team, :score, :goals, keyword_init: true)
@@ -35,7 +35,7 @@ module Matches
 
     def side(team)
       lineup = shown_lineup(team)
-      return Side.new(team: team, starters: [], subs: []) if lineup.nil?
+      return Side.new(team: team, starters: [], subs: [], not_in_squad: []) if lineup.nil?
 
       Side.new(
         team: team,
@@ -43,8 +43,10 @@ module Matches
         goals: lineup.goals.to_i,
         players_with_score: lineup.mp_with_score,
         module_name: lineup.team_module&.name,
+        defence_bonus: lineup.defence_bonus,
         starters: starters(lineup),
-        subs: subs(lineup)
+        subs: subs(lineup),
+        not_in_squad: not_in_squad(lineup)
       )
     end
 
@@ -66,9 +68,10 @@ module Matches
       lineup.match_players.subs_bench.map { |mp| Slotted.new(match_player: mp) }
     end
 
-    # Every lineup of the ROUND in one query, not one find_by per team: the
-    # strip prints a score for each of the round's matches, and Match's own
-    # host_lineup/guest_lineup would go back to the database twice per match.
+    def not_in_squad(lineup)
+      lineup.match_players.not_in_lineup.order(:id).map { |mp| Slotted.new(match_player: mp) }
+    end
+
     def lineups
       @lineups ||= Lineup.where(tour_id: match.tour_id)
                          .includes(team_module: :slots)

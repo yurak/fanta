@@ -3014,6 +3014,11 @@ components:
           type: string
           example: 4-3-3
           nullable: true
+        defence_bonus:
+          type: integer
+          example: 1
+          nullable: true
+          description: The 0-5 bonus the defenders' average rating earned
         starters:
           type: array
           items:
@@ -3022,10 +3027,16 @@ components:
           type: array
           items:
             "$ref": "#/components/schemas/match_player"
+        not_in_squad:
+          type: array
+          items:
+            "$ref": "#/components/schemas/match_player"
+          description: Named in the lineup but left out of the matchday squad
       required:
       - team
       - starters
       - subs
+      - not_in_squad
     match_player:
       type: object
       properties:
@@ -3068,7 +3079,7 @@ components:
           items:
             type: string
           example:
-          - Dc
+          - CB
           description: The positions he is fielded in, not the ones he holds
         position_malus:
           type: boolean
@@ -3076,6 +3087,11 @@ components:
         score:
           type: number
           example: 7.6
+          description: The rating before bonuses
+        total_score:
+          type: number
+          example: 9.6
+          description: The rating with bonuses, cleansheet and position malus applied
         live:
           type: boolean
           example: false
@@ -3101,7 +3117,9 @@ components:
               items:
                 type: string
               example:
-              - Por
+              - GK
+              description: 'Classic codes: GK, CB, LB, RB, WB, DM, CM, AM, W, FW,
+                ST'
           required:
           - location
           - positions
@@ -3171,6 +3189,7 @@ components:
       - positions
       - position_malus
       - score
+      - total_score
       - live
       - subs_status
       - bonuses

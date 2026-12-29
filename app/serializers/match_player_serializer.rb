@@ -7,6 +7,7 @@ class MatchPlayerSerializer < ActiveModel::Serializer
   attributes :kit_path
   attributes :positions
   attributes :score
+  attributes :total_score
   attributes :subs_status
   attributes :slot
   attributes :bonuses
@@ -33,17 +34,21 @@ class MatchPlayerSerializer < ActiveModel::Serializer
   end
 
   def positions
-    match_player.real_position_arr
+    classic_positions(match_player.real_position_arr)
   end
 
   def score
     match_player.score.to_f
   end
 
+  def total_score
+    match_player.total_score.to_f
+  end
+
   def slot
     return unless object.slot
 
-    { location: object.slot.location, positions: object.slot.positions }
+    { location: object.slot.location, positions: classic_positions(object.slot.positions) }
   end
 
   def bonuses
@@ -57,6 +62,10 @@ class MatchPlayerSerializer < ActiveModel::Serializer
   end
 
   private
+
+  def classic_positions(positions)
+    positions.map { |position| Slot::POS_MAPPING.fetch(position, position) }
+  end
 
   def match_player
     object.match_player

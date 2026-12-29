@@ -608,10 +608,14 @@ RSpec.configure do |config|
               players_with_score: { type: :integer, example: 11, nullable: true,
                                     description: 'Starters already carrying a rating, out of eleven' },
               module_name: { type: :string, example: '4-3-3', nullable: true },
+              defence_bonus: { type: :integer, example: 1, nullable: true,
+                               description: 'The 0-5 bonus the defenders\' average rating earned' },
               starters: { type: :array, items: { '$ref' => '#/components/schemas/match_player' } },
-              subs: { type: :array, items: { '$ref' => '#/components/schemas/match_player' } }
+              subs: { type: :array, items: { '$ref' => '#/components/schemas/match_player' } },
+              not_in_squad: { type: :array, items: { '$ref' => '#/components/schemas/match_player' },
+                              description: 'Named in the lineup but left out of the matchday squad' }
             },
-            required: %w[team starters subs]
+            required: %w[team starters subs not_in_squad]
           },
           match_player: {
             type: :object,
@@ -630,10 +634,12 @@ RSpec.configure do |config|
                 required: %w[id name full_name]
               },
               kit_path: { type: :string, nullable: true },
-              positions: { type: :array, items: { type: :string }, example: ['Dc'],
+              positions: { type: :array, items: { type: :string }, example: ['CB'],
                            description: 'The positions he is fielded in, not the ones he holds' },
               position_malus: { type: :boolean, example: false },
-              score: { type: :number, example: 7.6 },
+              score: { type: :number, example: 7.6, description: 'The rating before bonuses' },
+              total_score: { type: :number, example: 9.6,
+                             description: 'The rating with bonuses, cleansheet and position malus applied' },
               live: { type: :boolean, example: false },
               subs_status: { type: :string, example: 'initial',
                              enum: %w[initial get_out get_in not_in_squad] },
@@ -643,7 +649,8 @@ RSpec.configure do |config|
                 properties: {
                   location: { type: :string, example: 'd1',
                               description: 'Column a-g and row 1-5 of the formation grid' },
-                  positions: { type: :array, items: { type: :string }, example: ['Por'] }
+                  positions: { type: :array, items: { type: :string }, example: ['GK'],
+                               description: 'Classic codes: GK, CB, LB, RB, WB, DM, CM, AM, W, FW, ST' }
                 },
                 required: %w[location positions]
               },
@@ -670,7 +677,8 @@ RSpec.configure do |config|
                              own_goals saves yellow_card red_card cleansheet]
               }
             },
-            required: %w[id player positions position_malus score live subs_status bonuses]
+            required: %w[id player positions position_malus score total_score live subs_status
+                         bonuses]
           },
           match_strip: {
             type: :object,

@@ -26,6 +26,11 @@ RSpec.describe 'Matches' do
           expect(body['host']['team']['id']).to eq team.id
           expect(body['host']['starters'].size).to eq 11
           expect(body['round_matches'].first['current']).to be true
+
+          # The pitch colours a chip by its code, and the app's table is keyed
+          # on the classic names rather than the Italian ones stored.
+          codes = body['host']['starters'].flat_map { |player| player['slot']['positions'] }
+          expect(codes).to all(be_in(%w[GK CB LB RB WB DM CM AM W FW ST]))
         end
       end
 

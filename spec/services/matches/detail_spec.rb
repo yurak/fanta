@@ -26,6 +26,24 @@ RSpec.describe Matches::Detail do
     it 'lists every match of the round, flagging this one' do
       expect(row.round_matches.map(&:current)).to eq [true]
     end
+
+    # Not a literal either: the bonus is a step function of the defenders'
+    # average, and the two sides are built a whole point apart.
+    it 'carries the defence bonus each side earned' do
+      expect(row.host.defence_bonus).to be > row.guest.defence_bonus
+    end
+
+    context 'when somebody is left out of the matchday squad' do
+      before do
+        create(:match_player, lineup: match.host_lineup, subs_status: :not_in_squad,
+                              round_player: create(:round_player, tournament_round: tour.tournament_round))
+      end
+
+      it 'keeps him off the bench and in a group of his own' do
+        expect([row.host.subs.map(&:match_player).map(&:subs_status).uniq,
+                row.host.not_in_squad.size]).to eq [['initial'], 1]
+      end
+    end
   end
 
   # A lineup set before the deadline is a secret, and so is the score it would
@@ -39,8 +57,13 @@ RSpec.describe Matches::Detail do
       expect([row.host.starters, row.guest.starters]).to eq [[], []]
     end
 
-    it 'withholds the score, the goals and the formation' do
-      expect([row.host.score, row.host.goals, row.host.module_name]).to eq [nil, nil, nil]
+    it 'withholds the score, the goals, the formation and the defence bonus' do
+      expect([row.host.score, row.host.goals, row.host.module_name, row.host.defence_bonus])
+        .to eq [nil, nil, nil, nil]
+    end
+
+    it 'withholds the bench and the players left out of the squad' do
+      expect([row.host.subs, row.host.not_in_squad]).to eq [[], []]
     end
 
     it 'withholds the scores of the other matches in the round too' do
