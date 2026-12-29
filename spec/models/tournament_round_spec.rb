@@ -362,4 +362,74 @@ RSpec.describe TournamentRound do
       expect(described_class.schedule_refresh_candidates).to include(round)
     end
   end
+
+  describe '.calendar_refresh_candidates' do
+    let(:season) { create(:season) }
+
+    def unopened_round(source: :fotmob, live: true, tour_status: :inactive, refreshed_at: nil, season: self.season)
+      tournament = create(:tournament, source: source, live_scores_enabled: live)
+      round = create(:tournament_round, tournament: tournament, season: season, schedule_refreshed_at: refreshed_at)
+      create(:tour, league: create(:league, tournament: tournament, season: season),
+                    tournament_round: round, status: tour_status)
+      round
+    end
+
+    it 'includes a live-enabled FotMob round nobody has opened' do
+      round = unopened_round
+
+      expect(described_class.calendar_refresh_candidates).to include(round)
+    end
+
+    it 'excludes rounds that are already open — refresh_schedule has those' do
+      unopened_round(tour_status: :set_lineup)
+
+      expect(described_class.calendar_refresh_candidates).to be_empty
+    end
+
+    it 'excludes tournaments without the live flag' do
+      unopened_round(live: false)
+
+      expect(described_class.calendar_refresh_candidates).to be_empty
+    end
+
+    it 'excludes rounds refreshed within the interval' do
+      unopened_round(refreshed_at: 3.days.ago)
+
+      expect(described_class.calendar_refresh_candidates).to be_empty
+    end
+
+    it 'includes rounds refreshed longer ago than the interval' do
+      round = unopened_round(refreshed_at: (described_class::CALENDAR_REFRESH_INTERVAL + 1.day).ago)
+
+      expect(described_class.calendar_refresh_candidates).to include(round)
+    end
+
+    it 'excludes rounds of an earlier season' do
+      earlier = create(:season)
+      create(:season)
+
+      unopened_round(season: earlier)
+
+      expect(described_class.calendar_refresh_candidates).to be_empty
+    end
+
+    context 'with several rounds due' do
+      let!(:stale) { unopened_round(refreshed_at: 1.month.ago) }
+      let!(:never) { unopened_round }
+
+      before { unopened_round(refreshed_at: 20.days.ago) }
+
+      it 'takes one round at a time' do
+        expect(described_class.calendar_refresh_candidates.to_a.size).to eq(described_class::CALENDAR_REFRESH_BATCH)
+      end
+
+      it 'takes a never-refreshed round ahead of a stale one' do
+        expect(described_class.calendar_refresh_candidates.to_a).to eq([never])
+      end
+
+      it 'leaves the stale one for a later run' do
+        expect(described_class.calendar_refresh_candidates.to_a).not_to include(stale)
+      end
+    end
+  end
 end

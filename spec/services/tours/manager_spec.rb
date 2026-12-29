@@ -23,6 +23,18 @@ RSpec.describe Tours::Manager do
       it { expect(tour.reload.status).to eq('set_lineup') }
     end
 
+    context 'with initial tour and set_lineup status, when the calendar job had stamped the round' do
+      let(:tournament_round) { create(:tournament_round, schedule_refreshed_at: 2.hours.ago) }
+      let(:tour) { create(:tour, tournament_round: tournament_round) }
+      let(:status) { 'set_lineup' }
+
+      before { manager.call }
+
+      # Both refresh jobs share the column but read it with different thresholds, so an opened
+      # round must go back in front of the half-hourly one at once.
+      it { expect(tournament_round.reload.schedule_refreshed_at).to be_nil }
+    end
+
     context 'with set_lineup tour and invalid status' do
       let(:tour) { create(:set_lineup_tour) }
 

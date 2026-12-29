@@ -67,6 +67,11 @@ every 30.minutes do
   rake_checked 'tours:refresh_schedule', slug: 'tours-refresh-schedule'
 end
 
+# Refresh kickoff times for rounds nobody has opened yet, one an hour, oldest first
+every 1.hour do
+  rake_checked 'tours:refresh_calendar', slug: 'tours-refresh-calendar'
+end
+
 # Send pending notifications by Telegram bot
 every :minute do
   rake_checked 'notifications:send_pending', slug: 'notifications-send-pending'

@@ -28,8 +28,14 @@ module Tours
       return unless tour.inactive? && status == SET_LINEUP_STATUS
 
       tour.set_lineup! if RoundPlayers::Creator.call(tour.tournament_round.id)
+      expire_schedule
 
       Notifications::Creator.call(notifiable: tour, kind: :tour_opened, priority: :normal)
+    end
+
+    def expire_schedule
+      round = tour.tournament_round
+      round.update(schedule_refreshed_at: nil) if round.schedule_refreshed_at
     end
 
     def lock
