@@ -25,10 +25,8 @@ const formatDeadline = (iso: string, locale: string, timeZone?: string) =>
 // there is nothing to set, and once the league is over the badge is noise.
 const LINEUP_STATES = ["open", "in_play", "postponed"];
 
-const TourBlock = ({ tour, timeZone }: { tour: IDashboardTour | null, timeZone?: string }) => {
+const TourBlock = ({ tour, timeZone }: { tour: IDashboardTour, timeZone?: string }) => {
   const { t, i18n } = useTranslation();
-
-  if (!tour) return <div className={styles.blockEmpty}>{t("dashboard.tour_none")}</div>;
 
   const showLineup = LINEUP_STATES.includes(tour.state);
 
@@ -63,6 +61,22 @@ const SCORE_STATES = ["in_play", "postponed", "finished"];
 
 const formatScore = (score: number | null) => (score === null ? "–" : score.toFixed(1));
 
+// How many of the eleven already have a score, the way the tour page writes it beside the total.
+// It answers "is this score finished or still coming", so it is worth nothing once the round is
+// over and every player has played: only a round being scored shows it.
+const PLAYED_STATES = ["in_play", "postponed"];
+
+// The tour page and the match page both hang the count on the OUTER side of the score, away from
+// the goals box in the middle (`round-match-scores-count` comes before the host total and after
+// the guest one), so the two counts mirror each other rather than both leaning the same way.
+const Played = ({ count, show, side = "after" }: {
+  count: number | null, show: boolean, side?: "before" | "after",
+}) => (
+  show && count !== null
+    ? <span className={cn(styles.matchPlayed, side === "before" && styles.matchPlayedBefore)}>{count}</span>
+    : null
+);
+
 // The tour page marks the top three of a fanta round with a medal instead of a number, and a
 // manager who has seen it there looks for the same thing here (ApplicationHelper#position_number).
 const MEDALS = ["🥇", "🥈", "🥉"];
@@ -72,14 +86,19 @@ const positionLabel = (position: number) => MEDALS[position - 1] ?? position;
 // A fanta round has no fixture: everyone is ranked against everyone, so the row is the tour page's
 // own fanta row — place on the left, then the team, then the score out at the right edge
 // (`.lineup-team-position` / `.lineup-result` in tours.scss).
-const FantaRow = ({ match, team }: { match: IDashboardMatch, team: IDashboardTeam }) => (
+const FantaRow = ({ match, team, showPlayed }: {
+  match: IDashboardMatch, team: IDashboardTeam, showPlayed: boolean,
+}) => (
   <div className={cn(styles.match, styles.matchSolo)}>
     <div className={styles.matchPosition}>{match.position ? positionLabel(match.position) : null}</div>
     <div className={styles.matchTeam}>
       <img className={styles.matchLogo} src={team.logo} alt="" />
       <span className={styles.matchCode}>{team.code}</span>
     </div>
-    <div className={styles.matchScore}>{formatScore(match.my_score)}</div>
+    <div className={styles.matchScore}>
+      {formatScore(match.my_score)}
+      <Played count={match.my_played} show={showPlayed} />
+    </div>
   </div>
 );
 
@@ -93,11 +112,14 @@ const MatchBlock = ({ match, team, tourState, mode }: {
   if (!match) return null;
 
   const showScore = SCORE_STATES.includes(tourState ?? "");
+  const showPlayed = PLAYED_STATES.includes(tourState ?? "");
 
   // Fanta before kickoff has no place and no score yet, so the row would say nothing. The mode
   // decides this, not a missing opponent: a mantra manager with no fixture this round has nothing
   // to draw either, and drawing him a fanta row would invent a ranking his league does not keep.
-  if (mode === "fanta") return showScore ? <FantaRow match={match} team={team} /> : null;
+  if (mode === "fanta") {
+    return showScore ? <FantaRow match={match} team={team} showPlayed={showPlayed} /> : null;
+  }
   if (!match.opponent) return null;
 
   const body = (
@@ -109,12 +131,18 @@ const MatchBlock = ({ match, team, tourState, mode }: {
       <div className={styles.matchMiddle}>
         {showScore ? (
           <>
-            <span className={styles.matchScore}>{formatScore(match.my_score)}</span>
+            <span className={styles.matchScore}>
+              <Played count={match.my_played} show={showPlayed} side="before" />
+              {formatScore(match.my_score)}
+            </span>
             <div className={cn(styles.matchGoals, tourState === "finished" && styles.matchGoalsDone)}>
               <span>{match.my_goals ?? 0}</span>
               <span>{match.opponent_goals ?? 0}</span>
             </div>
-            <span className={styles.matchScore}>{formatScore(match.opponent_score)}</span>
+            <span className={styles.matchScore}>
+              {formatScore(match.opponent_score)}
+              <Played count={match.opponent_played} show={showPlayed} />
+            </span>
           </>
         ) : (
           // Literal, like the tour page writes it (`_round_matches`, `_mob_mantra_matches`) — not
@@ -192,6 +220,14 @@ const AuctionBlock = ({ auction, timeZone }: { auction: IDashboardAuction | null
 // played — nothing can be done then, so that one is deliberately not a traffic-light colour. A tour
 // that has not opened, a finished season and a league with no tour keep the neutral head. The
 // colour only repeats what the badge already says in words; it never carries the state on its own.
+// With two rounds on the card the head answers for the more demanding of them: a missing lineup
+// outranks one already in, and either outranks a round that is merely being played.
+const headTour = (tours: IDashboardTour[]) =>
+  tours.find((tour) => tour.state === "open" && !tour.lineup_set)
+  ?? tours.find((tour) => tour.state === "open")
+  ?? tours[0]
+  ?? null;
+
 const headStyle = (tour: IDashboardTour | null) => {
   if (!tour) return undefined;
   if (tour.state === "in_play" || tour.state === "postponed") return styles.headPlaying;
@@ -200,18 +236,27 @@ const headStyle = (tour: IDashboardTour | null) => {
   return tour.lineup_set ? styles.headReady : styles.headAction;
 };
 
-const LeagueCard = ({ row, timeZone }: { row: IDashboardRow, timeZone?: string }) => (
-  <div className={styles.card}>
-    <a className={cn(styles.cardHead, headStyle(row.tour))} href={row.league.path}>
-      <img className={styles.cardLogo} src={row.league.logo} alt="" />
-      <div className={styles.cardName}>{row.league.name}</div>
-      <div className={styles.cardTeam}>{row.team.name}</div>
-    </a>
-    <TourBlock tour={row.tour} timeZone={timeZone} />
-    <MatchBlock match={row.match} team={row.team} tourState={row.tour?.state} mode={row.league.mode} />
-    {row.league.mode === "mantra" && <AuctionBlock auction={row.auction} timeZone={timeZone} />}
-  </div>
-);
+const LeagueCard = ({ row, timeZone }: { row: IDashboardRow, timeZone?: string }) => {
+  const { t } = useTranslation();
+
+  return (
+    <div className={styles.card}>
+      <a className={cn(styles.cardHead, headStyle(headTour(row.tours)))} href={row.league.path}>
+        <img className={styles.cardLogo} src={row.league.logo} alt="" />
+        <div className={styles.cardName}>{row.league.name}</div>
+        <div className={styles.cardTeam}>{row.team.name}</div>
+      </a>
+      {row.tours.length === 0 && <div className={styles.blockEmpty}>{t("dashboard.tour_none")}</div>}
+      {row.tours.map((tour) => (
+        <div className={styles.round} key={tour.id}>
+          <TourBlock tour={tour} timeZone={timeZone} />
+          <MatchBlock match={tour.match} team={row.team} tourState={tour.state} mode={row.league.mode} />
+        </div>
+      ))}
+      {row.league.mode === "mantra" && <AuctionBlock auction={row.auction} timeZone={timeZone} />}
+    </div>
+  );
+};
 
 // Ordered by what the manager can still act on, not by the clock — that order is decided in
 // Managers::Dashboard and the page keeps it as given.

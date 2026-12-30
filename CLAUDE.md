@@ -238,6 +238,20 @@ append it to this list so future sessions don't rediscover it. Keep entries shor
   `with_data: 1, failures: 0` because the data did arrive, it just was not written. It is on for the
   World Cup, Champions League, Europa League and USA; the Nations League ran a whole round without
   live scores before it was switched on, and Euro, Africa Cup and Club World Cup still lack it.
+- The non-React mobile web is a SEPARATE stylesheet written at 3x, not a set of breakpoints:
+  `.round-portrait-page` in `tours.scss` re-declares the whole tour page in big px (row font 12px ->
+  36px, logos 24 -> 72, result line-height 18 -> 54) because the page carries no `width=device-width`
+  meta and the browser scales a ~1080px layout down to fit. So ANY element added to a partial shared
+  with the desktop page renders at a third of its intended size there until it gets a portrait rule
+  of its own — the kickoff block shipped at 10/12px and was illegible next to 36px team codes. Match
+  the 3x factor, and size the new block to the row's own `line-height` (105px) or the rows around it
+  grow and the column stops lining up. But the SAME partial has two homes with different budgets:
+  the mantra stats section lets the row size itself, while the fanta fixtures block sits inside
+  `.round-matches`, whose `.round-tournament-match-cell` is a HARD `height: 90px` with `padding:
+  25px` that the portrait page never scales — 40px of content, two 20px lines and not one pixel
+  more, so a block tuned for the stats section spills onto the next fixture there. Trade that
+  padding for line height rather than growing the block. Check `screen.width` traps before
+  measuring any of this in headless Chrome.
 - The player cards in the lineup picker (`lineups/_lineup_player_item`) are `inline-block`, so the
   newline HAML emits between them renders as a ~4px gap. Any "how many fit per row" sum must add it:
   the portrait modal has 874px of usable width, and six cards of 144 need 884 — the comment claiming

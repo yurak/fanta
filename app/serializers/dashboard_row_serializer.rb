@@ -1,7 +1,7 @@
 class DashboardRowSerializer < ActiveModel::Serializer
   include Rails.application.routes.url_helpers
 
-  attributes :id, :league, :team, :tour, :match, :auction
+  attributes :id, :league, :team, :tours, :auction
 
   def id
     object.league.id
@@ -26,25 +26,8 @@ class DashboardRowSerializer < ActiveModel::Serializer
     }
   end
 
-  def tour
-    return nil unless object.tour
-
-    {
-      id: object.tour.id, number: object.tour.number, state: object.tour_state,
-      deadline: object.tour_deadline, lineup_set: object.lineup_set, path: tour_path(object.tour)
-    }
-  end
-
-  def match
-    return nil unless object.my_lineup || object.match
-
-    {
-      opponent: opponent,
-      my_score: score_of(object.my_lineup), my_goals: goals_of(object.my_lineup),
-      opponent_score: score_of(object.opponent_lineup), opponent_goals: goals_of(object.opponent_lineup),
-      position: object.my_lineup&.position,
-      path: object.match ? match_path(object.match) : nil
-    }
+  def tours
+    object.tours.map { |entry| tour_entry(entry) }
   end
 
   def auction
@@ -59,14 +42,32 @@ class DashboardRowSerializer < ActiveModel::Serializer
 
   private
 
-  def opponent
-    return nil unless object.opponent
+  def tour_entry(entry)
+    {
+      id: entry.tour.id, number: entry.tour.number, state: entry.state,
+      deadline: entry.deadline, lineup_set: entry.lineup_set, path: tour_path(entry.tour),
+      match: match_of(entry)
+    }
+  end
+
+  def match_of(entry)
+    return nil unless entry.my_lineup || entry.match
 
     {
-      name: object.opponent.human_name.presence || object.opponent.name,
-      code: object.opponent.code.presence || object.opponent.name,
-      logo: object.opponent.logo_path
+      opponent: opponent_of(entry.opponent),
+      my_score: score_of(entry.my_lineup), my_goals: goals_of(entry.my_lineup),
+      my_played: entry.my_played,
+      opponent_score: score_of(entry.opponent_lineup), opponent_goals: goals_of(entry.opponent_lineup),
+      opponent_played: entry.opponent_played,
+      position: entry.my_lineup&.position,
+      path: entry.match ? match_path(entry.match) : nil
     }
+  end
+
+  def opponent_of(team)
+    return nil unless team
+
+    { name: team.human_name.presence || team.name, code: team.code.presence || team.name, logo: team.logo_path }
   end
 
   def score_of(lineup)

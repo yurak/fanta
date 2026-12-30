@@ -61,7 +61,7 @@
     "webpack-cli": "4",
     "webpack-merge": "5"
   },
-  "version": "0.1.17",
+  "version": "0.1.18",
   "resolutions": {
     "cross-spawn": "^7.0.5",
     "braces": "^3.0.3",

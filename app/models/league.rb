@@ -62,11 +62,16 @@ class League < ApplicationRecord
   end
 
   ACTIVE_TOUR_PRIORITY = { 'set_lineup' => 0, 'locked' => 1, 'inactive' => 2, 'closed' => 3 }.freeze
+  RUNNING_TOUR_STATUSES = %w[set_lineup locked].freeze
 
   def active_tour
     return @active_tour if defined?(@active_tour)
 
     @active_tour = tours.loaded? ? earliest_loaded_tour : earliest_queried_tour
+  end
+
+  def active_tours(limit: 2)
+    running_tours.first(limit).presence || [active_tour].compact
   end
 
   def leader
@@ -91,6 +96,20 @@ class League < ApplicationRecord
   end
 
   private
+
+  def running_tours
+    @running_tours ||= candidate_running_tours.sort_by { |tour| running_tour_sort_key(tour) }
+  end
+
+  def candidate_running_tours
+    return tours.select { |tour| RUNNING_TOUR_STATUSES.include?(tour.status) } if tours.loaded?
+
+    tours.where(status: RUNNING_TOUR_STATUSES).eager_load(:tournament_round).to_a
+  end
+
+  def running_tour_sort_key(tour)
+    [tour.set_lineup? ? 0 : 1, loaded_deadline_key(tour), tour.number.to_i, tour.id]
+  end
 
   def earliest_loaded_tour
     tours.min_by { |tour| tour_sort_key(tour) }

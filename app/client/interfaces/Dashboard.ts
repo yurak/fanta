@@ -24,6 +24,9 @@ export interface IDashboardTeam {
   logo: string,
 }
 
+// A league shows up to two rounds at once -- a locked one being scored and the next one already
+// open, or the two group rounds a Champions League league runs side by side -- so the fixture
+// belongs to the round rather than to the card.
 export interface IDashboardTour {
   id: number,
   number: number,
@@ -31,6 +34,7 @@ export interface IDashboardTour {
   deadline: string | null,
   lineup_set: boolean,
   path: string,
+  match: IDashboardMatch | null,
 }
 
 // `number` is nullable in the schema, and `month` is all an auction nobody has dated yet carries:
@@ -57,6 +61,8 @@ export interface IDashboardMatch {
   opponent_goals: number | null,
   position: number | null,
   path: string | null,
+  my_played: number | null,
+  opponent_played: number | null,
 }
 
 // An IANA zone name ("Europe/Kyiv"), translated from the Rails name stored on the user, because
@@ -69,7 +75,6 @@ export interface IDashboardRow {
   id: number,
   league: IDashboardLeague,
   team: IDashboardTeam,
-  tour: IDashboardTour | null,
-  match: IDashboardMatch | null,
+  tours: IDashboardTour[],
   auction: IDashboardAuction | null,
 }
