@@ -695,6 +695,7 @@ en:
       mcp_enabled: "Access open"
       mcp_enable: "Open access"
       mcp_disable: "Close access"
+      mcp_disable_confirm: "Closing access also deletes the manager's token and switches off the permission for Claude to change lineups. Opening access again will not bring them back - the manager will have to connect anew."
       no_profile: "Profile not filled"
       view_manager: "Open manager page"
       champion_number: "Champion number"

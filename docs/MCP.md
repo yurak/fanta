@@ -22,8 +22,8 @@ No tool returns or changes a rival's lineup, admins included: before the deadlin
   `set_lineup` answer that the lineup is set on the site.
 - **Permission.** Off by default. The manager turns it on in the profile, section "Claude"
   (`user_profiles.mcp_write_enabled`), on top of the access an admin opens. Tokens issued before the switch existed were
-  issued for reading, so they do not get writing by themselves. While it is off, `set_lineup` says where to turn it on
-  and the other tools work.
+  issued for reading, so they do not get writing by themselves, and an admin closing access clears the switch. While
+  it is off, `set_lineup` says where to turn it on and the other tools work.
 - **Why a code.** `check_lineup` saves nothing and returns a digest of the lineup and of when it was last changed.
   `set_lineup` saves only a lineup that still gives that digest, so what is written is what the manager saw. It does not
   match if the arguments differ, or the lineup was changed on the site or by an earlier call with the same code.
@@ -38,8 +38,10 @@ No tool returns or changes a rival's lineup, admins included: before the deadlin
 
 Closed by default. An admin opens it per manager on `manage/users/:id` ("Claude (MCP)"), which sets
 `user_profiles.mcp_enabled`; the manager cannot change it. While it is off the profile has no "Connect Claude" section,
-no token is issued, and `/mcp` answers 403 even to a valid token. The token itself is kept, so opening access again
-brings the same connection back.
+no token is issued, and `/mcp` answers 403 even to a valid token. Closing access also deletes the token and clears
+`mcp_write_enabled` (`UserProfile#close_mcp_connection`), so a leaked token dies the moment an admin closes
+access rather than waiting for the manager to revoke it, and reopening access cannot silently restore the right
+to write without fresh consent. The manager has to connect anew.
 
 ## Connect
 

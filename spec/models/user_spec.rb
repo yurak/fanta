@@ -534,11 +534,14 @@ RSpec.describe User do
       expect(user.mcp_write_enabled?).to be(true)
     end
 
-    it 'is off while access is switched off, keeping the choice for later', :aggregate_failures do
-      user.user_profile.update!(mcp_enabled: false, mcp_write_enabled: true)
+    # Closing access clears the stored choice as well, so reopening it cannot hand Claude the right
+    # to write on a consent the manager gave before the access was taken away.
+    it 'is off once access is switched off, and the stored choice is cleared with it', :aggregate_failures do
+      user.user_profile.update!(mcp_write_enabled: true)
+      user.user_profile.update!(mcp_enabled: false)
 
       expect(user.mcp_write_enabled?).to be(false)
-      expect(user.user_profile.reload.mcp_write_enabled).to be(true)
+      expect(user.user_profile.reload.mcp_write_enabled).to be(false)
     end
 
     it 'is false, not nil, without a profile' do
