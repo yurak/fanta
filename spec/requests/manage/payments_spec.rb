@@ -123,6 +123,31 @@ RSpec.describe 'Manage::Payments' do
       expect(rows.size).to eq(1)
     end
 
+    it 'filters by user id and keeps it in the form', :aggregate_failures do
+      user = Array.new(2) { charge_for('Andrii').join.user }.first
+      get manage_payments_path(user_id: user.id)
+
+      expect(rows.css('a[href*="/manage/users/"]').pluck('href')).to eq([manage_user_path(user)])
+      expect(page.at_css('input[name=user_id]')['value']).to eq(user.id.to_s)
+    end
+
+    it 'filters by email and keeps it in the form', :aggregate_failures do
+      user = Array.new(2) { charge_for('Andrii').join.user }.first
+      get manage_payments_path(email: user.email)
+
+      expect(rows.css('a[href*="/manage/users/"]').pluck('href')).to eq([manage_user_path(user)])
+      expect(page.at_css('input[name=email]')['value']).to eq(user.email)
+    end
+
+    it 'keeps the user id when paging' do
+      user = create(:user)
+      cups = Array.new(21) { |i| create(:tournament, code: "cup-#{i}") }
+      cups.each { |cup| charge_for('Andrii', join: { user: user, tournament: cup }) }
+      get manage_payments_path(user_id: user.id)
+
+      expect(page.at_css('a[rel=next]')['href']).to match(/[?&]user_id=#{user.id}(&|\z)/)
+    end
+
     context 'with more than a page' do
       let(:filters) { { season_id: season.id, tournament_id: tournament.id, state: 'unpaid', search: 'andr' } }
       let(:next_page) { page.at_css('a[rel=next]')['href'] }

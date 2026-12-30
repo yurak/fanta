@@ -3,18 +3,22 @@ module JoinCharges
     PRELOADS = [:payments, { join: %i[tournament user] }].freeze
     NEWEST_FIRST = Arel.sql('COALESCE(join_charges.paid_at, join_charges.created_at) DESC, join_charges.id DESC')
 
-    attr_reader :state, :search
+    attr_reader :state, :user_id, :email, :search
 
     def initialize(params)
       @season_id = params[:season_id]
       @tournament_id = params[:tournament_id]
       @state = JoinCharge::STATES.find { |state| state == params[:state] }
-      @search = params[:search].is_a?(String) ? params[:search].delete("\0").strip.presence : nil
+      @user_id = params[:user_id].to_s.strip[/\A\d+\z/]
+      @email = clean_text(params[:email])
+      @search = clean_text(params[:search])
     end
 
     def charges
       found = search ? in_scope.and(matching_search) : in_scope
       found = found.in_state(state) if state
+      found = found.and(charges_of(User.where(id: user_id))) if user_id
+      found = found.and(charges_of(users_like(:email, email))) if email
       found.includes(*PRELOADS).order(NEWEST_FIRST)
     end
 
@@ -54,10 +58,14 @@ module JoinCharges
     end
 
     def filtered?
-      !latest_season? || [tournament, state, search].any?
+      !latest_season? || [tournament, state, user_id, email, search].any?
     end
 
     private
+
+    def clean_text(value)
+      value.delete("\0").strip.presence if value.is_a?(String)
+    end
 
     def latest_season
       return @latest_season if defined?(@latest_season)
@@ -75,9 +83,16 @@ module JoinCharges
     end
 
     def matching_search
-      users = User.where('name ILIKE ?', "%#{User.sanitize_sql_like(search)}%")
+      charges_of(users_like(:name, search))
+        .or(JoinCharge.where(id: JoinPayment.where(invoice_id: search).select(:join_charge_id)))
+    end
+
+    def users_like(column, text)
+      User.where(User.arel_table[column].matches("%#{User.sanitize_sql_like(text)}%"))
+    end
+
+    def charges_of(users)
       JoinCharge.where(join_id: Join.where(user_id: users.select(:id)).select(:id))
-                .or(JoinCharge.where(id: JoinPayment.where(invoice_id: search).select(:join_charge_id)))
     end
   end
 end

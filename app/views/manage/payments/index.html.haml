@@ -9,6 +9,8 @@
       = select_tag :season_id, options_from_collection_for_select(@query.seasons, :id, :display_name, @query.season&.id), class: 'form-control form-control-sm w-auto mr-2 mb-2', 'aria-label': t('manage.payments.season')
       = select_tag :tournament_id, options_from_collection_for_select(@query.tournaments, :id, :name, @query.tournament&.id), include_blank: t('manage.payments.all_tournaments'), class: 'form-control form-control-sm w-auto mr-2 mb-2', 'aria-label': t('manage.payments.tournament')
       = select_tag :state, options_for_select(JoinCharge::STATES.map { |state| [t("join.payment.state.#{state}"), state] }, @query.state), include_blank: t('manage.payments.any_state'), class: 'form-control form-control-sm w-auto mr-2 mb-2', 'aria-label': t('manage.payments.state')
+      = text_field_tag :user_id, @query.user_id, class: 'form-control form-control-sm w-auto mr-2 mb-2', placeholder: t('manage.joins.filter_user_id'), 'aria-label': t('manage.joins.filter_user_id')
+      = text_field_tag :email, @query.email, class: 'form-control form-control-sm w-auto mr-2 mb-2', placeholder: t('manage.users.filter_email'), 'aria-label': t('manage.users.filter_email')
       = text_field_tag :search, @query.search, class: 'form-control form-control-sm w-auto mr-2 mb-2', placeholder: t('manage.payments.search_placeholder'), 'aria-label': t('manage.payments.search_placeholder')
       = submit_tag t('manage.payments.search'), name: nil, class: 'btn btn-sm btn-primary mr-2 mb-2'
       - if @query.filtered?

@@ -120,6 +120,81 @@ RSpec.describe JoinCharges::Query do
     end
   end
 
+  describe 'the user id filter' do
+    let!(:charge) { charge_for('Andrii') }
+    let(:user_id) { charge.join.user_id.to_s }
+
+    before { charge_for('Andrii') }
+
+    def found(user_id, **filters)
+      described_class.new(user_id: user_id, **filters).charges
+    end
+
+    it { expect(found(user_id)).to contain_exactly(charge) }
+    it { expect(found(" #{user_id} ")).to contain_exactly(charge) }
+    it { expect(found('0')).to be_empty }
+    it { expect(found('9' * 30)).to be_empty }
+
+    it 'works together with the other filters', :aggregate_failures do
+      expect(found(user_id, search: 'andr', state: 'unpaid')).to contain_exactly(charge)
+      expect(found(user_id, search: 'olena')).to be_empty
+      expect(found(user_id, state: 'paid')).to be_empty
+    end
+
+    it 'ignores garbage' do
+      ['', 'abc', "#{user_id}abc", { 'a' => 'b' }, [user_id]].each do |value|
+        expect(found(value)).to match_array(query.charges)
+      end
+    end
+
+    it 'counts as a filter but leaves the totals alone', :aggregate_failures do
+      filtered = described_class.new(user_id: user_id)
+
+      expect(filtered).to be_filtered
+      expect(filtered.outstanding).to eq(query.outstanding)
+    end
+  end
+
+  describe 'the email filter' do
+    let!(:charge) { charge_from('zor_ian@example.com') }
+
+    before { charge_from('zorrian@example.com') }
+
+    def charge_from(email)
+      charge_for('Andrii', join: { user: create(:user, name: 'Andrii', email: email) })
+    end
+
+    def found(email, **filters)
+      described_class.new(email: email, **filters).charges
+    end
+
+    it { expect(found(' ZOR_IAN@example.com ')).to contain_exactly(charge) }
+    it { expect(found('r_i')).to contain_exactly(charge) }
+    it { expect(found("r_i\0")).to contain_exactly(charge) }
+    it { expect(found('@example.com')).to match_array(query.charges) }
+    it { expect(found('%')).to be_empty }
+
+    it 'works together with the user id and the search', :aggregate_failures do
+      user_id = charge.join.user_id.to_s
+
+      expect(found('@example.com', user_id: user_id, search: 'andr')).to contain_exactly(charge)
+      expect(found('zorrian', user_id: user_id)).to be_empty
+    end
+
+    it 'ignores garbage' do
+      ['', ' ', { 'a' => 'b' }, ['zor_ian']].each do |value|
+        expect(found(value)).to match_array(query.charges)
+      end
+    end
+
+    it 'counts as a filter but leaves the totals alone', :aggregate_failures do
+      filtered = described_class.new(email: 'nobody')
+
+      expect(filtered).to be_filtered
+      expect(filtered.outstanding).to eq(query.outstanding)
+    end
+  end
+
   describe 'filter options' do
     it 'offers seasons with charges plus the latest', :aggregate_failures do
       expect(query.seasons).to eq([season])

@@ -40,7 +40,7 @@ right after "Joins". Read-only: amounts, mark-paid and refunds stay in Manage �
 
 ```
 Payments
-[Season 2026/2027 v] [All tournaments v] [Any state v] [Manager or invoice no.] [Search] [Reset]
+[Season 2026/2027 v] [All tournaments v] [Any state v] [User ID] [Email] [Manager or invoice no.] [Search] [Reset]
 
 Received 14 400 ₴   |   Outstanding 3 000 ₴   |   Refunds due: 1
 
@@ -68,13 +68,15 @@ Date      Manager   Tournament  Application  Amount            State      Attemp
 - **Season**: defaults to the latest; lists seasons that have charges, plus the latest.
 - **Tournament**: tournaments with charges in the selected season.
 - **State**: the six values of `charge_state`. A row matches exactly when its badge shows that value.
+- **User ID**: an exact id, as in Manage → Joins. Anything but a number is ignored.
+- **Email**: part of the manager's email (case-insensitive).
 - **Search**: part of the manager's name (case-insensitive), or an exact invoice id. Works together
   with the other filters.
 - Unknown filter values are ignored. Paging keeps the filters.
 
 ### Totals
 
-They follow season and tournament only, not state or search **[call 2]**: otherwise "Outstanding" would
+They follow season and tournament only, not state, user id, email or search **[call 2]**: otherwise "Outstanding" would
 read 0 whenever "Paid" is selected.
 
 - **Received**: the sum of successful `join_payments` plus the `amount` of charges with
