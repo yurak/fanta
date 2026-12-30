@@ -1636,6 +1636,19 @@ body, html {
   }
 }
 
+.round-tournament-match-kickoff {
+  line-height: 20px;
+
+  .round-tournament-match-kickoff-date {
+    font-size: 13px;
+  }
+
+  .round-tournament-match-kickoff-time {
+    font-size: 16px;
+    color: #181715;
+  }
+}
+
 .round-matches.fanta-matches .round-tournament-match {
   .round-match-eurocup {
     a {
@@ -2465,6 +2478,19 @@ body, html {
       .round-tournament-match-cell--live .round-tournament-match-result {
         margin: 4px 0 0;
         padding: 3px 0;
+      }
+
+      .round-tournament-match-kickoff {
+        line-height: 16px;
+        padding: 3px 0;
+
+        .round-tournament-match-kickoff-date {
+          font-size: 10px;
+        }
+
+        .round-tournament-match-kickoff-time {
+          font-size: 12px;
+        }
       }
     }
 

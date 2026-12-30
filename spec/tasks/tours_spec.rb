@@ -139,4 +139,29 @@ RSpec.describe 'tours rake tasks' do # rubocop:disable RSpec/DescribeClass
       end
     end
   end
+
+  describe 'tours:refresh_calendar' do
+    let(:tournament) { create(:tournament, source: :fotmob, live_scores_enabled: true) }
+    let!(:unopened) { create(:tournament_round, tournament: tournament, season: Season.order(:id).last) }
+
+    before do
+      create(:tour, league: create(:league, tournament: tournament), tournament_round: unopened, status: :inactive)
+      allow(Tours::ScheduleRefresher).to receive(:call)
+      reenable('tours:refresh_calendar')
+    end
+
+    it 'refreshes a round nobody has opened yet' do
+      Rake::Task['tours:refresh_calendar'].invoke
+
+      expect(Tours::ScheduleRefresher).to have_received(:call).with(unopened, budget: an_instance_of(Scores::ScrapeBudget))
+    end
+
+    it 'leaves an open round to refresh_schedule' do
+      Tour.where(tournament_round_id: unopened.id).find_each { |tour| tour.update!(status: :set_lineup) }
+
+      Rake::Task['tours:refresh_calendar'].invoke
+
+      expect(Tours::ScheduleRefresher).not_to have_received(:call)
+    end
+  end
 end

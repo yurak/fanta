@@ -1,6 +1,28 @@
 require 'swagger_helper'
 
 RSpec.describe 'Api::Dashboard' do
+  dashboard_match_schema = {
+    type: :object, nullable: true,
+    properties: { opponent: { type: :object, nullable: true,
+                              properties: { name: { type: :string }, code: { type: :string },
+                                            logo: { type: :string } } },
+                  my_score: { type: :number, nullable: true },
+                  my_goals: { type: :integer, nullable: true },
+                  my_played: { type: :integer, nullable: true },
+                  opponent_score: { type: :number, nullable: true },
+                  opponent_goals: { type: :integer, nullable: true },
+                  opponent_played: { type: :integer, nullable: true },
+                  position: { type: :integer, nullable: true },
+                  path: { type: :string, nullable: true } }
+  }
+
+  dashboard_tour_schema = {
+    type: :object,
+    properties: { id: { type: :integer }, number: { type: :integer }, state: { type: :string },
+                  deadline: { type: :string, nullable: true }, lineup_set: { type: :boolean },
+                  path: { type: :string }, match: dashboard_match_schema }
+  }
+
   dashboard_row_schema = {
     type: :object,
     properties: {
@@ -11,20 +33,7 @@ RSpec.describe 'Api::Dashboard' do
       team: { type: :object,
               properties: { id: { type: :integer }, name: { type: :string }, code: { type: :string },
                             logo: { type: :string } } },
-      tour: { type: :object, nullable: true,
-              properties: { id: { type: :integer }, number: { type: :integer }, state: { type: :string },
-                            deadline: { type: :string, nullable: true }, lineup_set: { type: :boolean },
-                            path: { type: :string } } },
-      match: { type: :object, nullable: true,
-               properties: { opponent: { type: :object, nullable: true,
-                                         properties: { name: { type: :string }, code: { type: :string },
-                                                       logo: { type: :string } } },
-                             my_score: { type: :number, nullable: true },
-                             my_goals: { type: :integer, nullable: true },
-                             opponent_score: { type: :number, nullable: true },
-                             opponent_goals: { type: :integer, nullable: true },
-                             position: { type: :integer, nullable: true },
-                             path: { type: :string, nullable: true } } },
+      tours: { type: :array, items: dashboard_tour_schema },
       auction: { type: :object, nullable: true,
                  properties: { id: { type: :integer }, number: { type: :integer, nullable: true },
                                state: { type: :string }, deadline: { type: :string, nullable: true },
@@ -35,6 +44,10 @@ RSpec.describe 'Api::Dashboard' do
 
   def row
     response.parsed_body['data'].first
+  end
+
+  def first_tour
+    row['tours'].first
   end
 
   path '/api/dashboard' do
@@ -103,13 +116,13 @@ RSpec.describe 'Api::Dashboard' do
 
           it 'reports the open tour with no lineup yet' do
             get '/api/dashboard'
-            expect(row['tour']).to include('number' => 13, 'state' => 'open', 'lineup_set' => false)
+            expect(first_tour).to include('number' => 13, 'state' => 'open', 'lineup_set' => false)
           end
 
           it 'links the tour to its page' do
             get '/api/dashboard'
 
-            expect(row['tour']['path']).to eq("/tours/#{tour.id}")
+            expect(first_tour['path']).to eq("/tours/#{tour.id}")
           end
 
           it 'sends a manager in sales to the sales list, not the auction page' do
@@ -123,7 +136,7 @@ RSpec.describe 'Api::Dashboard' do
             create(:lineup, tour: tour, team: team)
             get '/api/dashboard'
 
-            expect(row['tour']['lineup_set']).to be(true)
+            expect(first_tour['lineup_set']).to be(true)
           end
         end
 
@@ -141,20 +154,20 @@ RSpec.describe 'Api::Dashboard' do
           it 'carries the fixture from the manager end of it' do
             get '/api/dashboard'
 
-            expect(row['match']).to include('my_score' => 85.4, 'my_goals' => 2,
-                                            'opponent_score' => 79.1, 'opponent_goals' => 1)
+            expect(first_tour['match']).to include('my_score' => 85.4, 'my_goals' => 2,
+                                                   'opponent_score' => 79.1, 'opponent_goals' => 1)
           end
 
           it 'names the opponent by its short code, which is what the card has room for' do
             get '/api/dashboard'
 
-            expect(row['match']['opponent']).to include('name' => 'Milan', 'code' => 'MIL')
+            expect(first_tour['match']['opponent']).to include('name' => 'Milan', 'code' => 'MIL')
           end
 
           it 'links the fixture to its match page' do
             get '/api/dashboard'
 
-            expect(row['match']['path']).to eq("/matches/#{Match.last.id}")
+            expect(first_tour['match']['path']).to eq("/matches/#{Match.last.id}")
           end
 
           # Mantra rounds are played as fixtures, so nobody is ranked and the card draws goals
@@ -162,7 +175,66 @@ RSpec.describe 'Api::Dashboard' do
           it 'leaves the place empty' do
             get '/api/dashboard'
 
-            expect(row['match']['position']).to be_nil
+            expect(first_tour['match']['position']).to be_nil
+          end
+        end
+
+        # The two rounds a manager can act on at once: the one being scored and the next one
+        # already taking lineups. The card draws both, so the payload must carry both.
+        context 'with a locked round and the next one already open' do
+          let!(:locked) do
+            create(:locked_tour, league: league, number: 14,
+                                 tournament_round: create(:tournament_round, tournament: league.tournament,
+                                                                             deadline: 2.hours.ago))
+          end
+
+          before do
+            create(:set_lineup_tour, league: league, number: 15,
+                                     tournament_round: create(:tournament_round, tournament: league.tournament,
+                                                                                 deadline: 3.days.from_now))
+          end
+
+          it 'lists both, the one still open for lineups first' do
+            get '/api/dashboard'
+
+            expect(row['tours'].map { |tour| tour.values_at('number', 'state') })
+              .to eq([[15, 'open'], [14, 'in_play']])
+          end
+
+          it 'gives the locked round its own fixture' do
+            create(:match, tour: locked, host: team, guest: create(:team, league: league))
+            create(:lineup, tour: locked, team: team, final_score: 85.4)
+            get '/api/dashboard'
+
+            expect(row['tours'].last['match']).to include('my_score' => 85.4)
+          end
+
+          it 'leaves the open round without one' do
+            get '/api/dashboard'
+
+            expect(first_tour['match']).to be_nil
+          end
+        end
+
+        # The small number the tour page writes beside the score: how far through the eleven the
+        # round is, so a low score reads as unfinished rather than bad.
+        context 'with a round half scored' do
+          let(:round) { create(:tournament_round, tournament: league.tournament, deadline: 2.hours.ago) }
+          let!(:tour) { create(:locked_tour, league: league, number: 14, tournament_round: round) }
+          let(:rival) { create(:team, league: league, human_name: 'Milan', code: 'MIL') }
+
+          before do
+            create(:match, tour: tour, host: team, guest: rival)
+            mine = create(:lineup, tour: tour, team: team, final_score: 52.5)
+            his = create(:lineup, tour: tour, team: rival, final_score: 23.0)
+            create_list(:match_player, 7, :with_score, lineup: mine, real_position: 'W/A')
+            create_list(:match_player, 3, :with_score, lineup: his, real_position: 'W/A')
+          end
+
+          it 'counts the players of both sides who already have a score' do
+            get '/api/dashboard'
+
+            expect(first_tour['match']).to include('my_played' => 7, 'opponent_played' => 3)
           end
         end
 
@@ -177,8 +249,8 @@ RSpec.describe 'Api::Dashboard' do
           it 'carries the place and the score, and no opponent' do
             get '/api/dashboard'
 
-            expect(row['match']).to include('position' => 3, 'my_score' => 76.2, 'opponent' => nil,
-                                            'path' => nil)
+            expect(first_tour['match']).to include('position' => 3, 'my_score' => 76.2, 'opponent' => nil,
+                                                   'path' => nil)
           end
         end
 
@@ -199,7 +271,7 @@ RSpec.describe 'Api::Dashboard' do
         context 'with nothing scheduled' do
           it 'still lists the league, with no tour and no auction' do
             get '/api/dashboard'
-            expect(row).to include('tour' => nil, 'auction' => nil)
+            expect(row).to include('tours' => [], 'auction' => nil)
           end
         end
 

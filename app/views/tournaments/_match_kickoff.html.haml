@@ -1,0 +1,7 @@
+- kickoff = match.utc_datetime
+- if kickoff
+  .round-tournament-match-kickoff
+    .round-tournament-match-kickoff-date= local_time(kickoff, '%d/%m')
+    .round-tournament-match-kickoff-time= local_time(kickoff, '%H:%M')
+- else
+  = match.time.presence || 'vs'

@@ -86,6 +86,15 @@ namespace :tours do
     end
   end
 
+  # rake 'tours:refresh_calendar'
+  desc 'Refresh kickoff times for rounds nobody has opened yet, oldest first'
+  task refresh_calendar: :environment do
+    budget = Scores::ScrapeBudget.new
+    TournamentRound.calendar_refresh_candidates.each do |t_round|
+      Tours::ScheduleRefresher.call(t_round, budget: budget)
+    end
+  end
+
   # rake 'tours:create_national[178]'
   desc 'Create tours for World Cup'
   task :create_national, [:league_id] => :environment do |_t, args|

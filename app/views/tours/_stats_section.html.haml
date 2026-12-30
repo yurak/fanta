@@ -76,7 +76,7 @@
                   .round-tournament-match-result-host= t_match.host_score
                   .round-tournament-match-result-guest= t_match.guest_score
               - else
-                vs
+                = render 'tournaments/match_kickoff', match: t_match
               - if t_match.live?
                 .round-tournament-match-live-minute= t_match.live_minute ? "#{t_match.live_minute}'" : 'LIVE'
             .round-tournament-match-cell.round-tournament-match-club.round-tournament-match-guest

@@ -32,6 +32,20 @@ class TournamentRound < ApplicationRecord
                           .distinct
   }
 
+  CALENDAR_REFRESH_INTERVAL = 2.weeks
+  CALENDAR_REFRESH_BATCH = 1
+
+  scope :calendar_refresh_candidates, lambda {
+    live_scores_tournament.joins(:tours)
+                          .where(tours: { status: Tour.statuses[:inactive] })
+                          .where(season_id: Season.order(:id).last&.id)
+                          .where('tournament_rounds.schedule_refreshed_at IS NULL OR ' \
+                                 'tournament_rounds.schedule_refreshed_at < ?', CALENDAR_REFRESH_INTERVAL.ago)
+                          .order(Arel.sql('tournament_rounds.schedule_refreshed_at ASC NULLS FIRST'))
+                          .distinct
+                          .limit(CALENDAR_REFRESH_BATCH)
+  }
+
   MODERATED_HOURS = 18
 
   def matches

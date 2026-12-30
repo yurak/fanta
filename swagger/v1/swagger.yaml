@@ -297,55 +297,62 @@ paths:
                               type: string
                             logo:
                               type: string
-                        tour:
-                          type: object
-                          nullable: true
-                          properties:
-                            id:
-                              type: integer
-                            number:
-                              type: integer
-                            state:
-                              type: string
-                            deadline:
-                              type: string
-                              nullable: true
-                            lineup_set:
-                              type: boolean
-                            path:
-                              type: string
-                        match:
-                          type: object
-                          nullable: true
-                          properties:
-                            opponent:
-                              type: object
-                              nullable: true
-                              properties:
-                                name:
-                                  type: string
-                                code:
-                                  type: string
-                                logo:
-                                  type: string
-                            my_score:
-                              type: number
-                              nullable: true
-                            my_goals:
-                              type: integer
-                              nullable: true
-                            opponent_score:
-                              type: number
-                              nullable: true
-                            opponent_goals:
-                              type: integer
-                              nullable: true
-                            position:
-                              type: integer
-                              nullable: true
-                            path:
-                              type: string
-                              nullable: true
+                        tours:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id:
+                                type: integer
+                              number:
+                                type: integer
+                              state:
+                                type: string
+                              deadline:
+                                type: string
+                                nullable: true
+                              lineup_set:
+                                type: boolean
+                              path:
+                                type: string
+                              match:
+                                type: object
+                                nullable: true
+                                properties:
+                                  opponent:
+                                    type: object
+                                    nullable: true
+                                    properties:
+                                      name:
+                                        type: string
+                                      code:
+                                        type: string
+                                      logo:
+                                        type: string
+                                  my_score:
+                                    type: number
+                                    nullable: true
+                                  my_goals:
+                                    type: integer
+                                    nullable: true
+                                  my_played:
+                                    type: integer
+                                    nullable: true
+                                  opponent_score:
+                                    type: number
+                                    nullable: true
+                                  opponent_goals:
+                                    type: integer
+                                    nullable: true
+                                  opponent_played:
+                                    type: integer
+                                    nullable: true
+                                  position:
+                                    type: integer
+                                    nullable: true
+                                  path:
+                                    type: string
+                                    nullable: true
                         auction:
                           type: object
                           nullable: true
@@ -3674,6 +3681,12 @@ components:
           example: 3
           nullable: true
           description: Null until the round is locked
+        played:
+          type: integer
+          example: 7
+          nullable: true
+          description: How many of the eleven already have a score; null until the
+            round is locked
       required:
       - id
       - lineup_set

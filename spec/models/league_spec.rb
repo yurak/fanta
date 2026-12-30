@@ -1,6 +1,13 @@
 RSpec.describe League do
   subject(:league) { create(:league) }
 
+  def count_queries(&)
+    queries = 0
+    counter = ->(_name, _start, _finish, _id, payload) { queries += 1 unless payload[:name] == 'SCHEMA' }
+    ActiveSupport::Notifications.subscribed(counter, 'sql.active_record', &)
+    queries
+  end
+
   describe 'Associations' do
     it { is_expected.to belong_to(:division).optional }
     it { is_expected.to belong_to(:season) }
@@ -191,13 +198,6 @@ RSpec.describe League do
 
       let(:preloaded) { described_class.includes(:tours).find(league.id) }
 
-      def count_queries(&)
-        queries = 0
-        counter = ->(_name, _start, _finish, _id, payload) { queries += 1 unless payload[:name] == 'SCHEMA' }
-        ActiveSupport::Notifications.subscribed(counter, 'sql.active_record', &)
-        queries
-      end
-
       it 'picks the same tour as the unloaded query' do
         expect(preloaded.active_tour).to eq(active)
       end
@@ -212,6 +212,74 @@ RSpec.describe League do
         empty = described_class.includes(:tours).find(create(:league).id)
 
         expect(empty.active_tour).to be_nil
+      end
+    end
+  end
+
+  # The dashboard shows a league's live rounds side by side, which `active_tour` cannot answer: it
+  # returns one round, and a league whose last round is still being scored while the next is already
+  # open has two the manager can act on.
+  describe '#active_tours' do
+    it 'is empty without tours' do
+      expect(league.active_tours).to eq([])
+    end
+
+    it 'puts the open round ahead of the one being played' do
+      locked = create(:locked_tour, league: league, number: 7)
+      open_for_lineups = create(:set_lineup_tour, league: league, number: 8)
+
+      expect(league.active_tours).to eq([open_for_lineups, locked])
+    end
+
+    # A postponed round is a reschedule weeks or months out, so it is not what the manager came
+    # to the dashboard for: it is left out, and only a league with nothing else falls back to it.
+    it 'leaves a postponed round out' do
+      create(:postponed_tour, league: league, number: 7)
+      open_for_lineups = create(:set_lineup_tour, league: league, number: 8)
+
+      expect(league.active_tours).to eq([open_for_lineups])
+    end
+
+    it 'stops at two' do
+      create_list(:set_lineup_tour, 3, league: league)
+
+      expect(league.active_tours.size).to eq(2)
+    end
+
+    it 'honours a smaller limit' do
+      create_list(:set_lineup_tour, 3, league: league)
+
+      expect(league.active_tours(limit: 1).size).to eq(1)
+    end
+
+    # Nothing running leaves the card on the round it showed before: the next one not yet open, or
+    # the last one played once the season is over.
+    it 'falls back to the active tour when nothing is running' do
+      create(:tour, league: league, number: 3)
+
+      expect(league.active_tours).to eq([league.active_tour])
+    end
+
+    it 'leaves out a closed round when another is open' do
+      create(:closed_tour, league: league, number: 6)
+      open_for_lineups = create(:set_lineup_tour, league: league, number: 7)
+
+      expect(league.active_tours).to eq([open_for_lineups])
+    end
+
+    context 'when the tours are preloaded' do
+      let!(:locked) { create(:locked_tour, league: league, number: 7) }
+      let!(:open_for_lineups) { create(:set_lineup_tour, league: league, number: 8) }
+      let(:preloaded) { described_class.includes(:tours).find(league.id) }
+
+      it 'picks the same rounds as the unloaded query' do
+        expect(preloaded.active_tours).to eq([open_for_lineups, locked])
+      end
+
+      it 'does not hit the database' do
+        preloaded.tours.load
+
+        expect(count_queries { preloaded.active_tours }).to eq(0)
       end
     end
   end

@@ -48,7 +48,7 @@ module TelegramBot
     end
 
     def block_for(row)
-      [league_line(row), tour_line(row), auction_line(row)].compact.join("\n")
+      [league_line(row), *row.tours.map { |entry| tour_line(entry) }, auction_line(row)].compact.join("\n")
     end
 
     def league_line(row)
@@ -61,27 +61,28 @@ module TelegramBot
       )
     end
 
-    def tour_line(row)
-      case row.tour_state
-      when :open then tour_message(row, 'tour_open', deadline: local_time(row.tour_deadline), lineup: lineup_icon(row))
-      when :in_play then tour_message(row, 'tour_in_play', lineup: lineup_icon(row))
-      when :upcoming then tour_message(row, 'tour_upcoming', deadline: local_time(row.tour_deadline))
+    def tour_line(entry)
+      case entry.state
+      when :open
+        tour_message(entry, 'tour_open', deadline: local_time(entry.deadline), lineup: lineup_icon(entry))
+      when :in_play, :postponed then tour_message(entry, 'tour_in_play', lineup: lineup_icon(entry))
+      when :upcoming then tour_message(entry, 'tour_upcoming', deadline: local_time(entry.deadline))
       when :finished then html_message('telegram.notifier.dashboard.tour_finished', locale: locale)
       end
     end
 
-    def tour_message(row, key, **values)
+    def tour_message(entry, key, **values)
       html_message(
         "telegram.notifier.dashboard.#{key}",
         locale: locale,
-        number: row.tour.number,
-        url: routes.tour_url(row.tour),
+        number: entry.tour.number,
+        url: routes.tour_url(entry.tour),
         **values
       )
     end
 
-    def lineup_icon(row)
-      row.lineup_set ? LINEUP_SET : LINEUP_MISSING
+    def lineup_icon(entry)
+      entry.lineup_set ? LINEUP_SET : LINEUP_MISSING
     end
 
     def auction_line(row)

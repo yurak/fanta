@@ -1,17 +1,17 @@
 module Managers
   class Dashboard < ApplicationService
     Row = Struct.new(
-      :league, :team,
-      :tour, :tour_state, :tour_deadline, :lineup_set,
-      :match, :opponent, :my_lineup, :opponent_lineup,
+      :league, :team, :tours,
       :auction, :auction_state, :auction_deadline, :auction_month, :auction_round,
       keyword_init: true
     )
 
-    # `postponed` shares a tier with `in_play` deliberately: it is the same situation for the
-    # manager — his lineup is locked in and scores are arriving — and only the wording differs,
-    # because a rescheduled round has matches still ahead of it. Equal tiers leave the order of
-    # these two decided by deadline, exactly as it was when they were one state.
+    TourEntry = Struct.new(
+      :tour, :state, :deadline, :lineup_set,
+      :match, :opponent, :my_lineup, :opponent_lineup, :my_played, :opponent_played,
+      keyword_init: true
+    )
+
     STATE_PRIORITY = { open: 0, in_play: 1, postponed: 1, upcoming: 2, finished: 3 }.freeze
     RUNNING_AUCTION_STATES = %i[sales bids live].freeze
 
@@ -43,43 +43,49 @@ module Managers
 
     def build_row(team)
       league = team.league
-      tour = league.active_tour
 
       Row.new(
         league: league, team: team,
-        tour: tour, tour_state: tour_state(tour), tour_deadline: tour&.tournament_round&.deadline,
-        lineup_set: tour ? lineup_pairs.include?([tour.id, team.id]) : false,
-        **fixture_fields(tour, team),
+        tours: league.active_tours.map { |tour| tour_entry(tour, team) },
         **auction_fields(league)
       )
     end
 
-    def fixture_fields(tour, team)
-      match = tour && matches_by_pair[[tour.id, team.id]]
+    def tour_entry(tour, team)
+      match = matches_by_pair[[tour.id, team.id]]
       opponent = match && (match.host_id == team.id ? match.guest : match.host)
+      my_lineup = lineups_by_pair[[tour.id, team.id]]
+      opponent_lineup = opponent && lineups_by_pair[[tour.id, opponent.id]]
 
-      {
-        match: match, opponent: opponent,
-        my_lineup: tour && lineups_by_pair[[tour.id, team.id]],
-        opponent_lineup: opponent && lineups_by_pair[[tour.id, opponent.id]]
-      }
+      TourEntry.new(
+        tour: tour, state: tour_state(tour), deadline: tour.tournament_round&.deadline,
+        lineup_set: !my_lineup.nil?, match: match, opponent: opponent,
+        my_lineup: my_lineup, opponent_lineup: opponent_lineup,
+        my_played: played_count(my_lineup), opponent_played: played_count(opponent_lineup)
+      )
     end
 
     def sort_key(row)
       due = actionable_deadlines(row).min
 
-      [tier(row), due ? 0 : 1, due || row.tour_deadline || Time.zone.at(0), row.league.id]
+      [tier(row), due ? 0 : 1, due || nearest_deadline(row) || Time.zone.at(0), row.league.id]
     end
 
     def tier(row)
       return STATE_PRIORITY[:open] if running_auction?(row)
 
-      STATE_PRIORITY.fetch(row.tour_state, STATE_PRIORITY.size)
+      row.tours.map { |entry| STATE_PRIORITY.fetch(entry.state, STATE_PRIORITY.size) }.min ||
+        STATE_PRIORITY.size
+    end
+
+    def nearest_deadline(row)
+      row.tours.filter_map(&:deadline).min
     end
 
     def actionable_deadlines(row)
-      [(row.tour_deadline if row.tour_state == :open),
-       (row.auction_deadline if running_auction?(row))].compact
+      open_deadlines = row.tours.select { |entry| entry.state == :open }.map(&:deadline)
+
+      (open_deadlines + [(row.auction_deadline if running_auction?(row))]).compact
     end
 
     def running_auction?(row)
@@ -99,12 +105,23 @@ module Managers
       :upcoming
     end
 
-    def lineup_pairs
-      @lineup_pairs ||= lineups_by_pair.keys.to_set
+    def active_tour_ids
+      @active_tour_ids ||= teams.flat_map { |team| team.league.active_tours.map(&:id) }.uniq
     end
 
-    def active_tour_ids
-      @active_tour_ids ||= teams.filter_map { |team| team.league.active_tour&.id }
+    def played_count(lineup)
+      lineup && played_counts.fetch(lineup.id, 0)
+    end
+
+    def played_counts
+      @played_counts ||= load_played_counts
+    end
+
+    def load_played_counts
+      lineup_ids = lineups_by_pair.values.map(&:id)
+      return {} if lineup_ids.empty?
+
+      ::MatchPlayer.main_with_score.reorder(nil).where(lineup_id: lineup_ids).group(:lineup_id).count
     end
 
     def matches_by_pair

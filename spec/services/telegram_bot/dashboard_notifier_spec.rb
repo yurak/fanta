@@ -94,6 +94,21 @@ RSpec.describe TelegramBot::DashboardNotifier do
       expect(notifier.text).to include('матчі йдуть')
     end
 
+    # A postponed round reaches the card only when the league has nothing else, and until this
+    # branch existed it fell through to nil there and the league was listed with no round line.
+    it 'says the matches are in play for a postponed tour too' do
+      create(:postponed_tour, league: league, number: 13, tournament_round: round(1.hour.ago))
+
+      expect(notifier.text).to include('матчі йдуть')
+    end
+
+    it 'lists both rounds when one is being played and the next is open' do
+      create(:locked_tour, league: league, number: 13, tournament_round: round(1.hour.ago))
+      create(:set_lineup_tour, league: league, number: 14, tournament_round: round(3.hours.from_now))
+
+      expect(notifier.text).to include('Тур 14').and include('Тур 13')
+    end
+
     it 'says an unopened tour is not open yet' do
       create(:tour, league: league, number: 14, tournament_round: round(5.days.from_now))
 

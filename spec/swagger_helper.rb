@@ -973,7 +973,9 @@ RSpec.configure do |config|
               logo_path: { type: :string, example: 'https://aws.com/assets/path/team.png' },
               lineup_set: { type: :boolean, example: true, description: 'Whether the manager has fielded an eleven' },
               score: { type: :number, example: 89.5, nullable: true, description: 'Null until the round is locked' },
-              goals: { type: :integer, example: 3, nullable: true, description: 'Null until the round is locked' }
+              goals: { type: :integer, example: 3, nullable: true, description: 'Null until the round is locked' },
+              played: { type: :integer, example: 7, nullable: true,
+                        description: 'How many of the eleven already have a score; null until the round is locked' }
             },
             required: %w[id lineup_set]
           },

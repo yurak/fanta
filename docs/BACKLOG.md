@@ -309,3 +309,159 @@ lower-risk early wins; the write-critical/real-time ones (lineup, auction) booke
     **For scale**: removing `:results` and `:teams` from `ApplicationController#preload_nav_teams`
     on 2026-12-24 took **≈50 GB/day** off the wire. These two together are about 1.5 GB/day, and
     half of that is an importer.
+
+14. **Load one active tour per league instead of every tour of every league** — see
+    [MONITORING.md](MONITORING.md) §9
+    Measured 2026-12-24, after `:results` and `:teams` came out of
+    `ApplicationController#preload_nav_teams`. What is left in that preload is
+    `{ tours: :tournament_round }`, and it is now the largest single payload on the wire:
+    **`tours` ≈6.3 GB/day and `tournament_rounds` ≈6.2 GB/day**, together ~12.5 GB.
+
+    It loads **840 tour rows** for a 26-league user — every tour of every league, a whole season
+    each — to pick **one tour per league**. `League#active_tour` then sorts them in memory through
+    `earliest_loaded_tour`.
+
+    **Do not simply delete it, the way `:results` and `:teams` were deleted.** Measured on the same
+    user:
+
+    | | queries | tour rows held |
+    |---|---|---|
+    | with the preload | 7, and `active_tour` is free | 840 |
+    | without it | 5, then **+26** for `active_tour` | 0 |
+
+    Both paths pick the same tours (verified), but removal costs ~24 extra queries on every page of
+    every signed-in user — roughly 4.8 M a day — and they are not cheap `EXISTS` lookups:
+    `earliest_queried_tour` eager-loads `tournament_rounds` and sorts on status priority and
+    deadline. Trading ~16 GB/day for that is not obviously right.
+
+    **The fix is a single query that returns only the active tour per league**, which keeps the
+    query count where it is and drops 840 rows to 26:
+
+    ```sql
+    SELECT DISTINCT ON (tours.league_id) tours.*
+    FROM tours JOIN tournament_rounds ON tournament_rounds.id = tours.tournament_round_id
+    WHERE tours.league_id IN (...)
+    ORDER BY tours.league_id, <the ACTIVE_TOUR_PRIORITY ranking>, <deadline, direction by closed>
+    ```
+
+    The ordering already exists in `League#earliest_queried_tour`; generalise it to many leagues.
+
+    **Budget a day, most of it verification.** Getting this wrong is silent — the nav keeps working
+    and simply links to a different tour. `loaded_deadline_key` returns `Float::INFINITY` for any
+    tour whose `tournament_round` is not loaded, so a half-done preload changes the answer without
+    raising anything. When the current preload was added, 499 league/tour pairs across 25 managers
+    were compared on both paths before shipping; the replacement needs the same check.
+
+15. **Security: two code holes left, and the dependency backlog the scanners uncovered**
+    Audited 2026-12-25, scanners wired up 2026-12-26.
+
+    **Done:** `brakeman` and `bundler-audit` are in the Gemfile (`:development, :test`), gated in
+    CI after RuboCop, and runnable locally as `bundle exec rake security`. Brakeman's default check
+    set reports **0 warnings**; its optional checks (`-A`) add 40 — 35 `Unscoped Find`, 4 reverse
+    tabnabbing, and `config.force_ssl` being commented out in `production.rb` (nginx redirects, so
+    the cookie `secure` flag is what is actually missing). Those are a separate pass, not a gate.
+
+    *The audit's own correction:* the first bundler-audit run was reported here as finding two
+    advisories. It had run against a stale `ruby-advisory-db`. With `--update` the real figure was
+    **105**, across 25 gems. Updating everything that fits the Gemfile's existing constraints —
+    `rails` 8.1.4 → 8.1.4.1, plus `rack`, `nokogiri`, `loofah`, `addressable`, `rails-html-sanitizer`,
+    `net-ssh`, `rubyzip`, `rdoc`, `bootsnap`, `json`, `crass`, `rack-proxy`, `rails_admin` 3.3.0 →
+    3.3.2, `selenium-webdriver`, `websocket-driver` 0.8.2 → 0.9.2, `websocket-extensions` 0.1.5 →
+    0.3.0 — plus lifting the `puma` pin from `~> 6.0` to `~> 7.2` (nothing in production runs puma;
+    Passenger serves the app) took it to **4**. Those four are parked in `.bundler-audit.yml`, each
+    with its reason and its way out; that file is the list to revisit, not this paragraph:
+
+    | gem | have | needs | blocked by |
+    |---|---|---|---|
+    | `devise` | 4.9 | 5.0.4 | major upgrade; neither advisory touches us (no `:confirmable`, no `:timeoutable`) |
+    | `shakapacker` | 7.1 | 9.5.0 | `react_on_rails` 13.4 does not support 8/9 — the two move together |
+    | `simplecov` | 0.22 | 1.3.3 | `coveralls_reborn` pins `~> 0.22.0`; test-only |
+
+    **Still open — CSRF is switched off on `UsersController#update`.** `skip_before_action
+    :verify_authenticity_token, only: :update`, so any cross-site form can post to it on behalf of
+    a logged-in visitor. `user_params` permits `avatar, ital_pos_naming, locale, name,
+    notifications, time_zone` — no email, no password, so this is not account takeover. It is
+    enough to rename someone silently or **switch their notifications off**, which in a fantasy
+    league means a missed deadline and an unset lineup. The skip is almost certainly there because
+    the React page posts without the token; the fix is to send the token from the client, not to
+    drop the check. Brakeman does not flag this — it has no check for a skipped token on a
+    non-GET action, which is exactly why it is written down here.
+
+    **Still open — `article.description.html_safe`** in `articles/show.html.haml:48`. Writing an
+    article is gated by CanCanCan and only `admin?` gets `can :manage, :all`, so this is an
+    admin-to-user stored XSS, not a public one. Low urgency while the only authors are admins — and
+    a hole that opens silently the day a description starts arriving from anywhere else.
+
+    **Dependency triage on the JS side, so the next person does not re-do it.** `yarn audit`
+    reports 8 critical and 183 high. **All eight criticals sit under `webpack-dev-server`**
+    (`proxy-addr`, `websocket-driver`, `shell-quote`, `path-to-regexp` via express/sockjs/launch-editor),
+    which never runs in production — nginx serves compiled assets, and no Node process serves
+    requests. Exploiting them needs repo or CI access already. The same goes for `js-yaml`
+    (shakapacker, cosmiconfig), `serialize-javascript` (a webpack plugin) and `cross-spawn`
+    (eslint, webpack-cli). This is why `yarn audit` is NOT a CI gate: it would be red forever on
+    findings that cannot reach a user.
+
+    Three packages actually reach browsers:
+
+    | package | have | fixed in | note |
+    |---|---|---|---|
+    | `follow-redirects` (via `axios`) | 1.16.0 | 1.16.1 | a patch bump, a `resolutions` line |
+    | `@remix-run/router` (via `react-router-dom`) | 1.14.2 | 1.23.2 | XSS via open redirect, within 1.x |
+    | `react-router` | 6.21.2 | **7.18.3** | ReDoS in `matchPath`; no 6.x fix, so a major upgrade |
+
+    `package.json` already carries `resolutions`, so the first two are a line each.
+
+    Checked and found clean: no SQL injection (the three interpolations in `Managers::Leaderboard`
+    and `Players::Query` splice constants and bind the user's value with `?` after `.to_i`), and the
+    `raw()` calls in the Kaminari templates render the repo's own locale strings.
+
+16. **Rotate the SSH key, and stop hard-coding it while you are there**
+    `mantrakey` is RSA, issued 2020, and has been the only way into both boxes for six years — long
+    enough that nobody can say which machines still hold a copy. Not urgent, and deliberately NOT
+    done during the 2026-12-29 instance cutover: the new box takes the same key so that the deploy
+    and both database scripts keep working untouched.
+
+    The reason it is a task rather than a one-liner is that the path is written down in three
+    places, two of them committed code:
+
+    ```
+    bin/db_pull:7               SSH_KEY="$HOME/.ssh/mantrakey.pem"
+    bin/db_push_to_staging:19   SSH_KEY="$HOME/.ssh/mantrakey.pem"
+    config/application.yml:16   DEPLOY_SSH_KEY: "~/.ssh/mantrakey.pem"
+    ```
+
+    So do the rotation and the cleanup together, in this order: generate an **ed25519** key; append
+    it to `authorized_keys` on the box ALONGSIDE the old one; make both `bin/*` scripts read
+    `DEPLOY_SSH_KEY` with the current path as the fallback, so a future rotation is one line in
+    `application.yml` and no code change; point `DEPLOY_SSH_KEY` at the new key; prove a deploy and
+    a `bin/db_pull` both work on it; only then remove the old key from `authorized_keys` and delete
+    the AWS key pair. Keeping both keys live until the new one is proven is what makes this
+    reversible — pulling the old one first turns a typo into a locked-out server with no console.
+
+    `mantrakey2023` also exists in the account and is used by nothing we could find; confirm and
+    delete it in the same pass.
+
+17. **Stop Alloy on the old box once the cutover has held**
+    Both boxes ship to Loki under the SAME stream labels — `app=fanta`, `env=production`,
+    `service_name=fanta`, `stream=nginx|rails` — and differ only by `host`
+    (`ip-172-31-39-196` old, `ip-172-31-19-133` new). That is what makes the new box visible on
+    every existing dashboard without a single panel edit, and it is also the trap: nothing in the
+    panels separates the two. Any query that does not group `by (host)` adds them together, so for
+    as long as both run, a rate panel reads as doubled traffic and an error count as doubled errors.
+
+    It is deliberately NOT part of the cutover itself. The old box stays up and stopped-not-
+    terminated for a week as the rollback (plan, Phase 8 step 8), and a rollback with no logs is
+    not a rollback. So leave Alloy running while the old instance is still a candidate to serve
+    traffic, and do this when the instance is stopped for good:
+
+    ```
+    sudo systemctl disable --now alloy
+    ```
+
+    `disable` as well as `stop`, or starting the instance again to investigate something silently
+    puts the double-counting back. Then confirm `ip-172-31-39-196` has aged out of the `host` label
+    values and re-read any dashboard panel whose numbers looked high during the overlap — those
+    readings were wrong, not a traffic spike.
+
+    Until then, read dashboards with `host="ip-172-31-19-133"` pinned, rather than trusting a
+    total.

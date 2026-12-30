@@ -29,6 +29,23 @@ RSpec.describe 'tournaments/_tournament_matches' do
     it 'shows the kickoff time instead' do
       expect(html).to match(/\d{2}:\d{2}/)
     end
+
+    it 'shows the kickoff date above it' do
+      expect(html).to include('19/09')
+    end
+  end
+
+  context 'without a score and without a stored time' do
+    let(:host_score) { nil }
+    let(:guest_score) { nil }
+    let(:fixture) do
+      create(:tournament_match, tournament_round: round, host_club: create(:club), guest_club: create(:club),
+                                status: :scheduled, date: 'SEP 19, 2026', time: '')
+    end
+
+    it 'falls back to vs rather than printing a half-known kickoff' do
+      expect(html).to include('vs')
+    end
   end
 
   # A 0-0 is a real score: `if match.host_score` has to treat zero as present, or a goalless live
