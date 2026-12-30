@@ -648,6 +648,16 @@
 
       .round-match-score {
         font-family: 'Nunito ExtraBold';
+
+        .round-match-scores-count {
+          font-family: 'Nunito Regular';
+          display: inline-block;
+          font-size: 21px;
+          line-height: 24px;
+          color: #847577;
+          position: relative;
+          top: -21px;
+        }
       }
 
       .round-match-result {
@@ -1073,9 +1083,44 @@
       margin: 12px 0 0;
       padding: 0;
     }
+
+    .round-tournament-match-kickoff {
+      line-height: 48px;
+      padding: 4px 0;
+
+      .round-tournament-match-kickoff-date {
+        font-size: 30px;
+      }
+
+      .round-tournament-match-kickoff-time {
+        font-size: 36px;
+      }
+    }
   }
 
   .fixtures-block .round-tournament-match {
+    /* The fanta fixtures cell is a fixed 90px box with 25px of padding (`.round-matches
+       .round-tournament-match-cell` in application.scss) and nothing scales it up for this page,
+       so its 40px of content box is all a kickoff gets -- enough for two 20px lines and no more,
+       which is why the stats section's 48px lines spill onto the next fixture here. Trading some
+       of that padding for line height is what buys a legible time without moving the row. */
+    .round-tournament-match-cell-result {
+      padding: 12px 5px;
+    }
+
+    .round-tournament-match-kickoff {
+      line-height: 32px;
+      padding: 0;
+
+      .round-tournament-match-kickoff-date {
+        font-size: 20px;
+      }
+
+      .round-tournament-match-kickoff-time {
+        font-size: 25px;
+      }
+    }
+
     .round-tournament-match-result {
       line-height: 54px;
       padding: 0;

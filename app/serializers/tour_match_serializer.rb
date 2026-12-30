@@ -25,7 +25,8 @@ class TourMatchSerializer < ActiveModel::Serializer
       logo_path: entry.team.logo_path,
       lineup_set: entry.lineup_set,
       score: entry.score,
-      goals: entry.goals
+      goals: entry.goals,
+      played: entry.played
     }
   end
 end

@@ -22,6 +22,8 @@
       - else
         = link_to match_path(match), class: 'match-link' do
           .round-match-score.round-match-host-score
+            - if tour.locked_or_postponed?
+              .round-match-scores-count= match.host_lineup&.mp_with_score
             = match.host_score
           .round-match-result
             .round-match-host-goals
@@ -31,6 +33,8 @@
               = match.guest_goals
           .round-match-score.round-match-guest-score
             = match.guest_score
+            - if tour.locked_or_postponed?
+              .round-match-scores-count= match.guest_lineup&.mp_with_score
     .round-match-team.round-match-guest
       = link_to team_path(match.guest) do
         .results-team-name

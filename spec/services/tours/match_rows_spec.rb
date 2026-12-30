@@ -42,6 +42,46 @@ RSpec.describe Tours::MatchRows do
     end
   end
 
+  describe 'how many of the eleven have played' do
+    let(:tour) { create(:locked_tour) }
+    let(:match) { create(:match, tour: tour) }
+
+    def field(team, scored)
+      create(:lineup, tour: tour, team: team).tap do |lineup|
+        scored.times { create(:match_player, :with_score, lineup: lineup, real_position: 'W/A') }
+      end
+    end
+
+    it 'counts the scored players of each side' do
+      field(match.host, 7)
+      field(match.guest, 3)
+
+      expect(rows.first).to have_attributes(host: have_attributes(played: 7),
+                                            guest: have_attributes(played: 3))
+    end
+
+    it 'is zero for a lineup nobody has scored yet' do
+      field(match.host, 0)
+
+      expect(rows.first.host.played).to eq(0)
+    end
+
+    it 'is nil without a lineup' do
+      match
+
+      expect(rows.first.host.played).to be_nil
+    end
+
+    # Before the deadline the number would be nought for everybody, which reads as a round already
+    # played and gone wrong rather than one not started.
+    it 'is nil before the round is deadlined' do
+      open_tour = create(:set_lineup_tour)
+      create(:match, :with_lineups, tour: open_tour)
+
+      expect(described_class.call(open_tour).first.host.played).to be_nil
+    end
+  end
+
   context 'with several matches' do
     let(:tour) { create(:closed_tour) }
     let!(:matches) { create_list(:match, 3, tour: tour) }

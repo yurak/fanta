@@ -147,6 +147,27 @@ RSpec.describe 'Tours' do
           expect(side['lineup_set']).to be true
           expect(side['score']).to be_nil
           expect(side['goals']).to be_nil
+          expect(side['played']).to be_nil
+        end
+      end
+
+      response 200, 'A round being played reports how many of the eleven already have a score' do
+        let!(:tour) { create(:locked_tour) }
+        let!(:match) { create(:match, tour: tour) }
+        let(:id) { tour.id }
+
+        before do
+          lineup = create(:lineup, tour: tour, team: match.host)
+          create_list(:match_player, 7, :with_score, lineup: lineup, real_position: 'W/A')
+        end
+
+        schema type: :object, properties: { data: { '$ref' => '#/components/schemas/tour' } }
+
+        run_test! do |response|
+          sides = JSON.parse(response.body)['data']['matches'].first
+
+          expect(sides['host']['played']).to eq 7
+          expect(sides['guest']['played']).to be_nil
         end
       end
 
