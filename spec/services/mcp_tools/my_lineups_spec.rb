@@ -76,6 +76,30 @@ RSpec.describe McpTools::MyLineups do
     end
   end
 
+  # Reading a fanta lineup works, so the entry stays; only setting one is refused further down the
+  # flow, and the note is what stops Claude spending a round trip to find that out.
+  context 'when the league is a fanta one' do
+    let(:league) { create(:active_league, :fanta_league, name: 'Euro', division: create(:division, level: 'A', number: 1)) }
+    let(:tour) do
+      create(:set_lineup_tour, number: 14, league: team.league,
+                               tournament_round: create(:tournament_round, deadline: deadline, tournament: league.tournament))
+    end
+
+    before { tour }
+
+    it 'says the lineup is set on the site' do
+      expect(text).to include('Fanta league: this lineup can be read here but changed only on the site.')
+    end
+  end
+
+  context 'when the league is a mantra one' do
+    before { tour }
+
+    it 'says nothing about the site' do
+      expect(text).not_to include('changed only on the site')
+    end
+  end
+
   it 'is declared read-only' do
     expect(described_class.to_h).to include(
       name: 'my_lineups', title: 'My lineups',

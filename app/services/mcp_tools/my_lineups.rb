@@ -2,6 +2,7 @@ module McpTools
   class MyLineups < MCP::Tool
     TIME_FORMAT = '%Y-%m-%d %H:%M'.freeze
     NO_TOURS = 'No tours are open for lineups right now.'.freeze
+    FANTA_NOTE = 'Fanta league: this lineup can be read here but changed only on the site.'.freeze
 
     tool_name 'my_lineups'
     title 'My lineups'
@@ -34,6 +35,7 @@ module McpTools
       [
         "#{entry.league.division_with_name} | round #{entry.tour.number} | #{DraftText.deadline(entry.tour, user)}",
         "Team: #{DraftText.team_name(entry.team)} (team_id #{entry.team.id}, tour_id #{entry.tour.id})",
+        *(FANTA_NOTE if entry.tour.fanta?),
         *lineup_lines(entry.lineup)
       ]
     end
