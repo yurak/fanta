@@ -5,6 +5,8 @@ class Lineup < ApplicationRecord
 
   has_many :match_players, dependent: :destroy, inverse_of: :lineup
 
+  validates :tour_id, uniqueness: { scope: :team_id }
+
   accepts_nested_attributes_for :match_players
 
   delegate :slots, to: :team_module

@@ -6,6 +6,24 @@ RSpec.describe Lineup do
   let(:lineup_team_score_seven) { create(:lineup, :with_team_and_score_seven) }
   let(:lineup_team_score_eight) { create(:lineup, :with_team_and_score_eight) }
 
+  describe 'Validations' do
+    # A second lineup for the same team and tour is never a legitimate record: both the site and the
+    # MCP saver read "the" lineup of a tour, and with two rows Postgres decides which one that is.
+    it 'refuses a second lineup for the same team and tour' do
+      first = create(:lineup)
+      second = described_class.new(team: first.team, tour: first.tour, team_module: first.team_module)
+
+      expect(second).not_to be_valid
+    end
+
+    it 'allows the same team a lineup in another tour' do
+      first = create(:lineup)
+      other = described_class.new(team: first.team, tour: create(:tour), team_module: first.team_module)
+
+      expect(other).to be_valid
+    end
+  end
+
   describe 'Associations' do
     it { is_expected.to belong_to(:team_module) }
     it { is_expected.to belong_to(:team) }
