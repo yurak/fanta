@@ -86,6 +86,76 @@ RSpec.describe 'Users' do
         end
       end
     end
+
+    describe 'the Claude section' do
+      let(:logged_user) { create(:user, :with_mcp) }
+      let(:section) { response.parsed_body.at_css('.user-claude') }
+
+      before { sign_in logged_user }
+
+      it 'offers to create a token and hides the revoke button', :aggregate_failures do
+        get user_path(logged_user)
+
+        expect(section.at_css('.claude-token-create').text).to include(I18n.t('users.profile.claude_create'))
+        expect(section.at_css('.claude-active')['hidden']).not_to be_nil
+      end
+
+      it 'offers to replace or revoke an existing token', :aggregate_failures do
+        logged_user.regenerate_mcp_token!
+        get user_path(logged_user)
+
+        expect(section.at_css('.claude-token-create').text).to include(I18n.t('users.profile.claude_replace'))
+        expect(section.at_css('.claude-active')['hidden']).to be_nil
+      end
+
+      it 'is absent while access is switched off' do
+        logged_user.user_profile.update!(mcp_enabled: false)
+        get user_path(logged_user)
+
+        expect(section).to be_nil
+      end
+
+      it 'cannot be switched on by the manager' do
+        logged_user.user_profile.update!(mcp_enabled: false)
+        put user_path(logged_user), params: { mcp_enabled: true, user_profile: { mcp_enabled: true } }
+
+        expect(logged_user.user_profile.reload.mcp_enabled).to be(false)
+      end
+
+      it 'cannot be allowed to change lineups through the profile update' do
+        put user_path(logged_user), params: { mcp_write_enabled: true, user_profile: { mcp_write_enabled: true } }
+
+        expect(logged_user.user_profile.reload.mcp_write_enabled).to be(false)
+      end
+
+      describe 'the switch for changing lineups' do
+        let(:button) { section.at_css('.claude-write-btn') }
+        let(:sent_value) { button.parent.at_css('input[name="write_enabled"]')['value'] }
+
+        it 'shows that Claude only reads and offers to allow changes', :aggregate_failures do
+          get user_path(logged_user)
+
+          expect(section.text).to include(I18n.t('users.profile.claude_write_off'))
+          expect([button['aria-label'], button['aria-checked'], sent_value])
+            .to eq([I18n.t('users.profile.claude_write'), 'false', 'true'])
+        end
+
+        it 'shows that Claude may change lineups and offers to forbid it', :aggregate_failures do
+          logged_user.user_profile.update!(mcp_write_enabled: true)
+          get user_path(logged_user)
+
+          expect(section.text).to include(I18n.t('users.profile.claude_write_on'))
+          expect([button['aria-checked'], sent_value]).to eq(%w[true false])
+        end
+      end
+
+      it 'gives every value its own copy button' do
+        get user_path(logged_user)
+
+        expect(section.css('.claude-value').map { |row| [row.at_css('input')['data-field'], row.css('button').size] })
+          .to eq([['command', 1], ['url', 1], ['token', 1]])
+      end
+    end
   end
 
   describe 'GET #show_manager' do

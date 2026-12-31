@@ -1,0 +1,54 @@
+:javascript
+  (function() {
+    const section = document.querySelector('.user-claude');
+    const createBtn = section.querySelector('.claude-token-create');
+    const result = section.querySelector('.claude-result');
+    const error = section.querySelector('.claude-error');
+
+    createBtn.addEventListener('click', function() {
+      if (createBtn.dataset.active === 'true' && !window.confirm(createBtn.dataset.confirmText)) return;
+
+      createBtn.disabled = true;
+      error.hidden = true;
+
+      fetch(createBtn.dataset.url, {
+        method: 'POST',
+        headers: {
+          'Accept': 'application/json',
+          'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content
+        }
+      })
+      .then(function(response) {
+        if (!response.ok) throw new Error(response.status);
+        return response.json();
+      })
+      .then(function(data) {
+        result.querySelectorAll('input').forEach(function(input) { input.value = data[input.dataset.field]; });
+        section.querySelectorAll('.claude-active').forEach(function(block) { block.hidden = false; });
+        createBtn.textContent = createBtn.dataset.replaceText;
+        createBtn.dataset.active = 'true';
+        result.hidden = false;
+      })
+      .catch(function() { error.hidden = false; })
+      .finally(function() { createBtn.disabled = false; });
+    });
+
+    // The clipboard API exists only over https and on localhost. Elsewhere the selected text can
+    // still be copied the old way, or by hand.
+    function copyFrom(input) {
+      input.select();
+      if (navigator.clipboard) return navigator.clipboard.writeText(input.value);
+      return document.execCommand('copy') ? Promise.resolve() : Promise.reject();
+    }
+
+    result.querySelectorAll('.claude-value-btn').forEach(function(btn) {
+      const label = btn.textContent;
+
+      btn.addEventListener('click', function() {
+        copyFrom(btn.parentElement.querySelector('input')).then(function() {
+          btn.textContent = btn.dataset.doneText;
+          setTimeout(function() { btn.textContent = label; }, 2000);
+        }).catch(function() {});
+      });
+    });
+  })();

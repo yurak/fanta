@@ -18,6 +18,8 @@ class User < ApplicationRecord
 
   accepts_nested_attributes_for :user_profile
 
+  delegate :mcp_enabled?, to: :user_profile, allow_nil: true
+
   EMAIL_LENGTH = (6..50)
   EMAIL_FORMAT_REGEX = /\A[\w+\-.]+@[a-z\d-]+(\.[a-z\d-]+)*\.[a-z]+\z/i
   NAME_LENGTH = (2..20)
@@ -37,6 +39,28 @@ class User < ApplicationRecord
   validates :time_zone, inclusion: { in: ActiveSupport::TimeZone.all.map(&:name) }, allow_blank: true
 
   before_create :generate_unsubscribe_token
+
+  def self.for_mcp_token(token)
+    return if token.blank?
+
+    find_by(mcp_token_digest: Digest::SHA256.hexdigest(token))
+  end
+
+  def mcp_write_enabled?
+    user_profile.present? && user_profile.mcp_enabled? && user_profile.mcp_write_enabled?
+  end
+
+  def regenerate_mcp_token!
+    token = SecureRandom.hex(32)
+    self.mcp_token_digest = Digest::SHA256.hexdigest(token)
+    save!(validate: false)
+    token
+  end
+
+  def revoke_mcp_token!
+    self.mcp_token_digest = nil
+    save!(validate: false)
+  end
 
   def generate_unsubscribe_token
     self.unsubscribe_token ||= SecureRandom.hex(16)

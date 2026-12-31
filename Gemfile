@@ -27,6 +27,7 @@ gem 'haml-rails', '~> 2.0'
 gem 'jquery-rails', '~> 4.4.0'
 gem 'kaminari'
 gem 'lograge'
+gem 'mcp', '~> 1.15'
 # telegram-bot -> httpclient requires `mutex_m`, which Ruby 3.4 moved out of the default gems
 gem 'mutex_m'
 gem 'puma', '~> 7.2'

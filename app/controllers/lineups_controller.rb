@@ -48,6 +48,7 @@ class LineupsController < ApplicationController
       log_rejected(update_rejection, **lineup_context, lineup: lineup&.id)
       return redirect_to(saved_or_tour_path)
     end
+    return reject_stale_form if stale_form?
 
     if invalid_players?(lineup.players_count)
       flash[:alert] = t('lineups.invalid_squad')
@@ -105,6 +106,18 @@ class LineupsController < ApplicationController
   def lineup_context
     { team: team.id, tour: tour.id, tour_status: tour.status,
       deadline: tour.tournament_round&.deadline&.iso8601 }
+  end
+
+  def stale_form?
+    submitted = params.dig(:lineup, :match_players_attributes)&.values.to_a.filter_map { |attrs| attrs[:id].presence }
+
+    (submitted.map(&:to_s) - lineup.match_players.map { |match_player| match_player.id.to_s }).any?
+  end
+
+  def reject_stale_form
+    flash[:alert] = t('lineups.stale_form')
+    log_rejected('stale_form', **lineup_context, lineup: lineup.id)
+    redirect_to edit_team_lineup_path(team, lineup, team_module_id: lineup.team_module_id)
   end
 
   def saved_or_tour_path
@@ -208,45 +221,7 @@ class LineupsController < ApplicationController
   end
 
   def invalid_players?(required_count)
-    return true if duplicate_players&.any? || players_incomplete?(required_count) || players_outside_pool?
-
-    invalid_players_count?
-  end
-
-  def players_incomplete?(required_count)
-    ids = players_ids
-    return true if ids.blank? || ids.size != required_count || ids.any?(&:blank?)
-
-    Player.where(id: ids).distinct.count != ids.uniq.size
-  end
-
-  def players_outside_pool?
-    ids = players_ids.map(&:to_i).uniq
-
-    pool_scope.where(id: ids).distinct.count != ids.size
-  end
-
-  def pool_scope
-    return team.players unless tour.fanta?
-
-    round = tour.tournament_round
-    round.national_matches.exists? ? Player.by_national_tournament_round(round) : Player.by_tournament_round(round)
-  end
-
-  def invalid_players_count?
-    return false unless tour.national?
-
-    national_team_ids = Player.find(players_ids).map(&:national_team_id)
-    return true if national_team_ids.uniq.count < tour.national_teams_count
-
-    national_teams_hash = national_team_ids.tally
-    return true if national_teams_hash.values.max > tour.max_country_players
-
-    false
-  end
-
-  def duplicate_players
-    players_ids&.find_all { |id| players_ids.rindex(id) != players_ids.index(id) }
+    Lineups::Validator.call(team, tour, players_ids, required_count).any?
   end
 
   def tour_lineup_exist?

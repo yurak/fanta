@@ -520,4 +520,59 @@ RSpec.describe User do
       expect(user.fanta_top_ts).to eq([top_result])
     end
   end
+
+  describe '#mcp_write_enabled?' do
+    let(:user) { create(:user, :with_mcp) }
+
+    it 'is off by default' do
+      expect(user.mcp_write_enabled?).to be(false)
+    end
+
+    it 'is on once the manager allows it' do
+      user.user_profile.update!(mcp_write_enabled: true)
+
+      expect(user.mcp_write_enabled?).to be(true)
+    end
+
+    # Closing access clears the stored choice as well, so reopening it cannot hand Claude the right
+    # to write on a consent the manager gave before the access was taken away.
+    it 'is off once access is switched off, and the stored choice is cleared with it', :aggregate_failures do
+      user.user_profile.update!(mcp_write_enabled: true)
+      user.user_profile.update!(mcp_enabled: false)
+
+      expect(user.mcp_write_enabled?).to be(false)
+      expect(user.user_profile.reload.mcp_write_enabled).to be(false)
+    end
+
+    it 'is false, not nil, without a profile' do
+      expect(create(:user).mcp_write_enabled?).to be(false)
+    end
+  end
+
+  describe '#regenerate_mcp_token!' do
+    let(:user) { create(:user) }
+
+    it 'returns a token that finds the user' do
+      expect(described_class.for_mcp_token(user.regenerate_mcp_token!)).to eq(user)
+    end
+
+    it 'stores only the digest of the token' do
+      token = user.regenerate_mcp_token!
+
+      expect(user.reload.mcp_token_digest).to eq(Digest::SHA256.hexdigest(token))
+    end
+
+    it 'invalidates the previous token' do
+      old_token = user.regenerate_mcp_token!
+      user.regenerate_mcp_token!
+
+      expect(described_class.for_mcp_token(old_token)).to be_nil
+    end
+
+    it 'finds nobody by a blank token' do
+      user
+
+      expect([nil, ''].map { |token| described_class.for_mcp_token(token) }).to eq([nil, nil])
+    end
+  end
 end

@@ -75,7 +75,7 @@ Rails.application.routes.draw do
         post :reject
       end
     end
-    resources :users, only: [:index, :show]
+    resources :users, only: [:index, :show, :update]
     resources :weekly_teams, only: [:index, :new, :create]
     resources :auctions, only: [:index]
     resources :champions, only: [:index]
@@ -95,6 +95,9 @@ Rails.application.routes.draw do
 
   telegram_webhook Telegram::WebhookController
   # telegram_webhook Telegram::WebhookController, :mantra_prod
+
+  match 'mcp', to: 'mcp#handle', via: %i[get post delete]
+  resource :mcp_token, only: [:create, :update, :destroy]
 
   resources :articles
 

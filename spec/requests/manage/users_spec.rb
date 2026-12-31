@@ -161,4 +161,77 @@ RSpec.describe 'Manage::Users' do
       end
     end
   end
+
+  describe 'PATCH #update' do
+    let(:user) { create(:user, :with_profile) }
+
+    def switch(value)
+      patch manage_user_path(user), params: { user_profile: { mcp_enabled: value } }
+    end
+
+    def offered_value
+      response.parsed_body.at_css('.mcp-access input[name="user_profile[mcp_enabled]"]')['value']
+    end
+
+    context 'when user is logged out' do
+      before { switch(true) }
+
+      it { expect(response).to redirect_to('/users/sign_in') }
+      it { expect(user.reload).not_to be_mcp_enabled }
+    end
+
+    context 'when moderator is logged in' do
+      before do
+        sign_in create(:moderator)
+        switch(true)
+      end
+
+      it { expect(response).to redirect_to(leagues_path) }
+      it { expect(user.reload).not_to be_mcp_enabled }
+    end
+
+    context 'when admin is logged in' do
+      login_admin
+
+      it 'opens access', :aggregate_failures do
+        switch(true)
+
+        expect(user.reload).to be_mcp_enabled
+        expect(response).to redirect_to(manage_user_path(user))
+      end
+
+      it 'closes access' do
+        user.user_profile.update!(mcp_enabled: true)
+        switch(false)
+
+        expect(user.reload).not_to be_mcp_enabled
+      end
+
+      it 'opens access for a manager without a profile' do
+        user.user_profile.destroy!
+        switch(true)
+
+        expect(user.reload).to be_mcp_enabled
+      end
+
+      it 'changes nothing else in the profile' do
+        patch manage_user_path(user), params: { user_profile: { mcp_enabled: true, tg_chat_id: 666 } }
+
+        expect(user.user_profile.reload.tg_chat_id).to be_nil
+      end
+
+      it 'offers to open closed access' do
+        get manage_user_path(user)
+
+        expect(offered_value).to eq('true')
+      end
+
+      it 'offers to close open access' do
+        user.user_profile.update!(mcp_enabled: true)
+        get manage_user_path(user)
+
+        expect(offered_value).to eq('false')
+      end
+    end
+  end
 end

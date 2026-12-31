@@ -52,4 +52,10 @@ RSpec.describe Slot do
       end
     end
   end
+
+  describe '.label' do
+    it { expect(described_class.label(%w[M C], italian: false)).to eq('DM/CM') }
+    it { expect(described_class.label(%w[M C], italian: true)).to eq('M/C') }
+    it { expect(described_class.label([], italian: false)).to eq('') }
+  end
 end

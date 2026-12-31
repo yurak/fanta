@@ -22,5 +22,11 @@ FactoryBot.define do
         create(:user_profile, user: user)
       end
     end
+
+    trait :with_mcp do
+      after(:create) do |user|
+        create(:user_profile, user: user, mcp_enabled: true)
+      end
+    end
   end
 end

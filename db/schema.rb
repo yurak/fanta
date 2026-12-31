@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_23_200000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_30_150000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -231,7 +231,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_200000) do
     t.integer "position"
     t.integer "creation_type", default: 0, null: false
     t.datetime "last_edited_at", precision: nil
-    t.index ["team_id"], name: "index_lineups_on_team_id"
+    t.index ["team_id", "tour_id"], name: "index_lineups_on_team_id_and_tour_id", unique: true
     t.index ["tour_id"], name: "index_lineups_on_tour_id"
   end
 
@@ -685,6 +685,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_200000) do
     t.datetime "updated_at", null: false
     t.string "tg_connect_token"
     t.datetime "tg_connect_expires_at", precision: nil
+    t.boolean "mcp_enabled", default: false, null: false
+    t.boolean "mcp_write_enabled", default: false, null: false
     t.index ["tg_connect_token"], name: "index_user_profiles_on_tg_connect_token", unique: true
     t.index ["user_id"], name: "index_user_profiles_on_user_id"
   end
@@ -733,8 +735,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_200000) do
     t.string "unsubscribe_token"
     t.boolean "subscribed", default: true, null: false
     t.integer "champion_number"
+    t.string "mcp_token_digest"
     t.index ["confirmation_token"], name: "index_users_on_confirmation_token", unique: true
     t.index ["email"], name: "index_users_on_email", unique: true
+    t.index ["mcp_token_digest"], name: "index_users_on_mcp_token_digest", unique: true
     t.index ["reset_password_token"], name: "index_users_on_reset_password_token", unique: true
     t.index ["unsubscribe_token"], name: "index_users_on_unsubscribe_token", unique: true
   end
