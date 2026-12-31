@@ -63,6 +63,39 @@
         - else
           %p.text-muted= t('manage.users.no_profile')
 
+    %h5.mt-4= t('manage.users.section_devices')
+    - if @api_tokens.any?
+      %table.table.table-hover.table-sm
+        %thead.thead-light
+          %tr
+            %th= t('manage.users.device_name')
+            %th= t('manage.users.device_platform')
+            %th= t('manage.users.device_os')
+            %th= t('manage.users.device_app')
+            %th= t('manage.users.device_issued')
+            %th= t('manage.users.device_last_used')
+            %th= t('manage.users.device_expires')
+        %tbody
+          - @api_tokens.each do |token|
+            %tr
+              %td= token.name.presence || '—'
+              %td= token.platform.presence || '—'
+              %td= token.os_version.presence || '—'
+              %td= token.app_version.presence || '—'
+              %td= local_time(token.created_at, '%d %b %Y, %H:%M')
+              %td
+                - if token.last_used_at
+                  = local_time(token.last_used_at, '%d %b %Y, %H:%M')
+                - else
+                  %span.text-muted= t('manage.users.device_never_used')
+              %td
+                - if token.expired?
+                  %span.text-danger= t('manage.users.device_expired')
+                - else
+                  = local_time(token.expires_at, '%d %b %Y')
+    - else
+      %p.text-muted= t('manage.users.no_devices')
+
     %h5.mt-4= t('manage.users.section_teams')
     - if @user.teams.any?
       %table.table.table-hover.table-sm

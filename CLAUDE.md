@@ -481,6 +481,14 @@ append it to this list so future sessions don't rediscover it. Keep entries shor
   nothing in the output says which database answered. Always `--update` in CI. Suppressions live
   in `.bundler-audit.yml` with a reason and a way out per id; an id parked there without one is
   how a backlog goes invisible.
+- A `before_action` on `sessions#create` runs TOO LATE to stop a sign-in. `ApplicationController`'s
+  first filter is Devise's `authenticate_user!`, and on that request `allow_params_authentication!`
+  has already been set, so merely reaching `current_user` authenticates **from the posted params**
+  — the sign-in happens in `ApplicationController`, not in `Devise::SessionsController#create`.
+  A throttle (or any other gate) added the ordinary way therefore refuses a request that is
+  already authenticated: the redirect goes out, the alert is shown, and the session is established
+  regardless. `SignInThrottle` passes `prepend: true` for this reason. A spec that checks only the
+  redirect passes against the broken version — assert on `request.env['warden'].user`.
 - A Loki `unwrap` range aggregation MUST carry its own `by (...)` (or sit inside `avg()`/`sum()`):
   `| logfmt` promotes EVERY field of a lograge line to a label (`path`, `user_id`, `allocations`,
   `status`, `db`, `view`...), so `quantile_over_time(0.95, ... | unwrap duration [5m])` groups by all

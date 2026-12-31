@@ -63,36 +63,74 @@ check → code → save handshake. `/api/lineups` wires those up; it does not wr
 
 ### A7. The token
 
-Reuse the mechanism this repository already ships for MCP (`User.for_mcp_token`,
-`regenerate_mcp_token!`, `revoke_mcp_token!` in `app/models/user.rb:43-62`): a random token,
+**Built on branch `api-token-auth`.** The mechanism is the one written for MCP — a random token,
 stored only as a SHA-256 digest, carried in `Authorization: Bearer`. No gem, no cookie jar, no
-CSRF on sign-in, no forced re-login every fortnight.
+CSRF on sign-in, no forced re-login every fortnight. It is written out fresh rather than reused:
+`User.for_mcp_token` and friends live on `mcp-my-lineups`, which is not merged, so there is
+nothing on `staging` to extend. When that branch lands, its single `users.mcp_token_digest`
+becomes one more row in `api_tokens` rather than a second mechanism.
 
 Generalise it from a column to a table, because MCP's single `users.mcp_token_digest` is
 admin-gated and holds exactly one token:
 
 ```
-api_tokens: user_id, digest (unique), name, last_used_at, expires_at
+api_tokens: user_id, digest (unique), name, platform, os_version, app_version,
+            last_used_at, expires_at
 ```
+
+`platform`, `os_version` and `app_version` are what the app reports about itself at sign-in.
+`app_version` is the most useful of the three and the reason the other two are worth having beside
+it: without it a bug report cannot be placed against a build, and there is no way to tell how many
+people a forced upgrade would strand. `platform` and `os_version` answer when the minimum OS can
+safely be raised, which is otherwise guessed. All three are telemetry rather than credentials, so
+an unexpected value is trimmed and stored, never a reason to fail a sign-in.
+
+**No device identifier, deliberately.** `identifierForVendor` on iOS and `ANDROID_ID` on Android
+buy nothing here — the `api_tokens` row *is* the device identity — while handing us a key that
+links separate accounts to one person, which is its own line on both stores' privacy forms. iOS
+`name` is usually the owner's given name ("iPhone Богдана") and must not be sent at all; it may
+only seed the editable device label locally. The advertising identifier needs an ATT prompt and a
+privacy manifest entry for an app with no ads. Screen metrics belong in aggregate analytics, not
+on a session row, and locale and time zone already live on `users`.
+
+Everything here is linked to an account, so it lands in the "linked to you" column of Apple's
+App Privacy answers and Google Play's Data safety form, and
+`app/views/welcome/privacy.html.haml` needs a line about it — it says nothing today.
 
 One row per device. The phone and the tablet are independent, one can be signed out without the
 other, settings can list them, and `last_used_at` gives a sliding expiry. A second digest column
 on `users` is half a day cheaper and hits a wall on the second device.
 
 Lifetime: no hard expiry, slide on `last_used_at`, expire after 90 days unused. **A password
-change must revoke every token** — otherwise "I changed my password" does not evict a stolen
-phone.
+change revokes every token** (`User#revoke_api_tokens`, on `saved_change_to_encrypted_password?`)
+— otherwise "I changed my password" does not evict a stolen phone.
+
+Every request carries the token, so writing `last_used_at` on each one would turn every read into
+a write. `ApiToken#touch_usage` therefore writes at most once an hour (`TOUCH_INTERVAL`); the
+expiry only has to be accurate to within that. The device name the app sends is trimmed to the
+column rather than refused — a phone model long enough to overflow it is not a reason to fail a
+sign-in.
 
 ### A8. The sign-in endpoint, isolated by construction
 
-`Api::SessionsController < ActionController::API`, the way `McpController` already is. Not
+**Built.** `Api::SessionsController < ActionController::API`. Not
 `ActionController::Base`: that class is what brings the session, the cookies, the CSRF filter and
 the Warden failure app, and none of them should be anywhere near this.
 
 ```
 POST   /api/session   { email, password }  → { token, user }
+GET    /api/session    Bearer              → { user }, or 401 if the token is gone
 DELETE /api/session    Bearer              → revokes that one token
 ```
+
+`GET` is for the **second** launch, not the first. The app comes back with a token in
+`flutter_secure_storage` and has two questions before it can draw anything: is this still good,
+and who am I. Without it the app can only infer the first from the status code of some unrelated
+call, and cannot answer the second at all — `/api/dashboard` carries no identity, only
+`meta.time_zone`. It is not throttled: checking a 256-bit token is not a credential guess. It does
+count as a use, so the sliding expiry moves; otherwise an app opened once a week would still lapse
+at ninety days. Its 401 body is the one the rest of `/api` answers with, so the app needs a single
+handler for a dead token whichever call hit it.
 
 Check with Devise's own primitives but not its controllers: `valid_password?`, then
 `active_for_authentication?` — `:confirmable` is on, so an unconfirmed account gets its own clear
@@ -102,20 +140,21 @@ the web behind a deep link; `:confirmable` needs the mailbox anyway.
 
 ### A9. Accepting the token on `/api`
 
-`Api::ApplicationController` stays on `ActionController::Base` — the React SPA calls these same
-endpoints with its cookie and must keep working. Only the filter changes:
+**Built.** `Api::ApplicationController` stays on `ActionController::Base` — the React SPA calls
+these same endpoints with its cookie and must keep working. The filter is not renamed: eighteen
+controllers carry `skip_before_action :authenticate_user!`, so `authenticate_user!` is
+**overridden** instead, which leaves all eighteen untouched.
 
 ```ruby
-before_action :authenticate_api_user!
-
 def current_user
   bearer_user || super
 end
 
-def authenticate_api_user!
+def authenticate_user!(*)
   return if current_user
 
-  render json: { errors: [{ key: 'unauthorized', message: ... }] }, status: :unauthorized
+  render json: { errors: [{ key: UNAUTHORIZED_KEY, message: UNAUTHORIZED_MSG }] },
+         status: :unauthorized
 end
 ```
 
@@ -124,20 +163,83 @@ so `navigational_formats` has no say over `/api/*` and needs no edit.
 
 Two details that are easy to get wrong:
 
-- **CSRF.** `ActionController::Base` under `load_defaults 8.1` demands a token on every non-GET,
-  which is a 422 for `team_order#update`, `wishlists#update`, `wishlist_players` and
-  `auction_drops#update` from the app. Skip forgery protection **only when a bearer token actually
-  authenticated a user**, and in that request ignore the cookie session entirely. Skipping it
-  whenever an `Authorization` header is merely present is a CSRF bypass: a forged bearer plus the
-  victim's cookie would authenticate through the session with the check switched off.
+- **CSRF.** `ActionController::Base` under `load_defaults 8.1` demands a token on every non-GET
+  (the strategy really is `:exception` here — checked), which would reject `team_order#update`,
+  `wishlists#update`, `wishlist_players` and `auction_drops#update` from the app. The exemption
+  hangs on `verified_request?` returning true when `bearer_user` is present — that is, **only when
+  a bearer token actually authenticated somebody**, never on the header merely being there, which
+  would be a CSRF bypass: a forged bearer plus the victim's cookie would authenticate through the
+  session with the check switched off. Forgery protection is off in the test environment, so the
+  three examples covering this turn it back on for the duration.
 - **Order.** `bearer_user` before `super`, never the other way round, so a request carrying a
   token can never pick up a stray session.
 
-### A10. What this adds that was not there before
+### A10. Throttling, which the sign-in endpoint creates the need for
 
-An open sign-in endpoint with no throttling is a brute-force target we create ourselves.
-`rack-attack` is **not** in the Gemfile. One gem, one initializer: throttle `POST /api/session` by
-IP and, separately, by email.
+An open sign-in endpoint with no throttling is a brute-force target we create ourselves. No gem is
+needed: Rails 8.1 ships `ActionController::RateLimiting`
+(`actionpack-8.1.4.1/lib/action_controller/metal/rate_limiting.rb`), so `rack-attack` is not part
+of this plan.
+
+```ruby
+rate_limit to: 20, within: 5.minutes,  name: 'ip',
+           by: -> { request.remote_addr },
+           with: -> { too_many_requests(60) }
+
+rate_limit to: 5,  within: 15.minutes, name: 'account',
+           by: -> { params.dig(:user, :email).to_s.downcase.strip },
+           with: -> { too_many_requests(900) }
+```
+
+Two limits because they catch different attacks: by address, one host working through passwords;
+by email, a spread-out attempt on one account that the address limit never sees. Twenty in five
+minutes is deliberately generous — behind NAT one address is a whole office or mobile carrier.
+The answer is `429` with `Retry-After` and the same error body the rest of the API uses.
+
+**Key it on `request.remote_addr`, not `request.remote_ip`.** Measured on production
+2026-12-31: `X-Forwarded-For` and `X-Real-IP` appear **nowhere** under `/etc/nginx`, and
+`mantrafootball.org` resolves straight to the instance (`46.137.168.55`) with no CDN in front.
+`remote_ip` consults `X-Forwarded-For` first and returns the first non-private address it finds
+there, so a client can send its own header and get a fresh "address" on every request, which
+resets the counter. `remote_addr` is the peer address of the TCP connection, which Passenger hands
+over directly and which cannot be forged. That is only true while nothing proxies in front of
+nginx; put a CDN there and this inverts — then `remote_addr` is the CDN and the header is what
+matters.
+
+**The counter has to be shared.** Production runs **three** Passenger processes, so a per-process
+counter would give an attacker three times the budget. The default `Rails.cache` serves: no
+`config.cache_store` is set in `production.rb`, so it is `FileStore` under `tmp/cache`, and its
+`increment` goes through `lock_file` → `flock(File::LOCK_EX)`, which is atomic across processes on
+one machine. Measured on production, not assumed: `Rails.cache` is `FileStore` there and
+`increment` on an absent key returns 1, then 2. Two consequences: `tmp` is a plain directory
+inside the release, not a symlink into `shared`, so counters reset on every deploy — harmless for
+sign-in — and the files accumulate, which the new instance has room for (38 G free of 46 G). The
+store is pinned to a constant (`RATE_LIMIT_STORE`) so the limit does not change meaning if
+someone later sets `config.cache_store`, and so a spec can clear it.
+
+**In development the throttle does nothing, by design of the environment.**
+`development.rb` sets `:null_store` unless `tmp/caching-dev.txt` exists, and `NullStore#increment`
+always returns nil, which `rate_limiting` reads as "under the limit". Touch that file before
+trying the throttle by hand locally, or it will look broken when it is not.
+
+**The web sign-in is throttled too, on the same budget.** Both controllers include
+`SignInThrottle`, which pins `scope: 'sign-in'`, so one counter covers `/users/sign_in` and
+`POST /api/session` together — throttling them separately would hand an attacker the sum of the
+two, and the web form is the easier of them to point a script at. There was no attack running
+when this was written: 16 POSTs from five addresses in the fourteen hours to 2026-12-31 13:47 UTC.
+
+**The filter has to be prepended, and this is not a detail.** On the web path the sign-in does not
+happen in `Devise::SessionsController#create` at all: `ApplicationController`'s first filter is
+Devise's `authenticate_user!`, and on a `create` request `allow_params_authentication!` has already
+been set, so that filter authenticates **from the posted params**. A throttle registered with a
+plain `before_action` runs after it, and then refuses a request that is already authenticated —
+the 302 and the alert go out and the session is established anyway. The first version of this did
+exactly that, and the spec that checked the redirect passed. `prepend: true` fixes it; the spec
+now asserts on `request.env['warden'].user`.
+
+**Do not reach for Devise `:lockable` instead.** It locks an account after N failed attempts,
+which lets anyone lock anyone else out by typing their email with a wrong password — it trades
+password guessing for denial of service against real users. Throttling does not have that problem.
 
 ### The `*/*` finding, kept for the record
 
@@ -659,12 +761,24 @@ this goes. It addresses confusion about origin; it does not cure copying.
 Rewritten 2026-12-31. Part B was built first and without auth, which the original order did not
 foresee; what is left runs in this order.
 
-1. The `api_tokens` table and its model (A7), with `rack-attack` and its throttles (A10).
-2. `Api::SessionsController` on `ActionController::API` (A8), and the filter swap plus the CSRF
-   condition in `Api::ApplicationController` (A9). Specs must cover a bearer request, a cookie
-   request, both absent, and a non-GET with a bearer but no CSRF token.
-3. The login screen in the app, the token in `flutter_secure_storage`, the Dio interceptor and the
-   401 handler that routes back to login.
+1. ~~The `api_tokens` table and its model (A7), with the throttles of A10.~~ **Done**, branch
+   `api-token-auth`.
+2. ~~`Api::SessionsController` on `ActionController::API` (A8), and the bearer path plus the CSRF
+   condition in `Api::ApplicationController` (A9).~~ **Done**, same branch: 55 examples over the
+   model, the two session endpoints, the throttles, the bearer and cookie paths, both absent, and
+   a non-GET with a bearer but no CSRF token.
+3. ~~The login screen in the app, the token in `flutter_secure_storage`, the Dio interceptor and
+   the 401 handler that routes back to login.~~ **Done**, `mantra-flutter-app` on `master`:
+   `lib/api/auth_repository.dart` (token store, the three device columns, the failure mapping),
+   `lib/api/auth_controller.dart`, `lib/screens/login_screen.dart` built from `devise.scss`, the
+   bearer interceptor on every request in `lib/api/api_client.dart`, and the account row in the
+   burger menu. 16 examples in `test/login_test.dart`, driven through a fake `HttpClientAdapter`
+   so the real interceptor is under test.
+
+   The 401 handler is only half of what this step asked for: `AuthRepository.restore` drops a
+   token the server refuses at cold start, but no interceptor yet catches a 401 arriving
+   mid-session. Nothing the app reads today is behind the gate, so there is no path that produces
+   one; it belongs with step 4, where the first authenticated screen is.
 4. The dashboard screen — the first thing signing in is good for.
 5. A4's `/api/v1` namespace — before a store build, not before the login works.
 6. B5 and the store accounts.

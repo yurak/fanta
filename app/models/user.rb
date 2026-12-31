@@ -14,6 +14,7 @@ class User < ApplicationRecord
   has_many :user_titles, dependent: :destroy
   has_many :user_logos, dependent: :destroy
   has_many :wishlists, dependent: :destroy
+  has_many :api_tokens, dependent: :destroy
   has_one :user_profile, dependent: :destroy
 
   accepts_nested_attributes_for :user_profile
@@ -37,6 +38,7 @@ class User < ApplicationRecord
   validates :time_zone, inclusion: { in: ActiveSupport::TimeZone.all.map(&:name) }, allow_blank: true
 
   before_create :generate_unsubscribe_token
+  after_update :revoke_api_tokens, if: :saved_change_to_encrypted_password?
 
   def generate_unsubscribe_token
     self.unsubscribe_token ||= SecureRandom.hex(16)
@@ -169,5 +171,11 @@ class User < ApplicationRecord
 
   def password_required?
     confirmed? ? super : false
+  end
+
+  private
+
+  def revoke_api_tokens
+    api_tokens.delete_all
   end
 end

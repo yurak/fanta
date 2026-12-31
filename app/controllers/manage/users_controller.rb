@@ -10,6 +10,7 @@ module Manage
     def show
       @user = User.includes(:user_profile, :user_titles, teams: %i[league tournament results]).find(params.expect(:id))
       @results = Result.joins(:team).where(teams: { user_id: @user.id }).includes(league: :season, team: :tournament).order(id: :desc)
+      @api_tokens = @user.api_tokens.recent
     end
   end
 end

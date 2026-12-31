@@ -41,8 +41,9 @@
    no Devise setting changes — which is what makes "no effect on the web" visible in the diff.
    Login is not for reading, which stays public; it is for `dashboard`, `team_order`, the wishlist
    and auction drops, and later for setting a lineup through the services the MCP work already
-   proved. Brings one new exposure: `rack-attack` is not in the Gemfile and an open sign-in
-   endpoint needs throttling.
+   proved. Brings one new exposure — an open sign-in endpoint needs throttling — which Rails
+   8.1's own `rate_limit` covers without a gem, keyed on `request.remote_addr` rather than
+   `remote_ip`, since nothing sets or strips `X-Forwarded-For` in front of this app.
 
 4. **Dark theme** — see [DARK_THEME_PLAN.md](DARK_THEME_PLAN.md)
    Phase 1 done (2026-10-09): `_theme.scss` carries 26 role-named tokens at `:root` plus a

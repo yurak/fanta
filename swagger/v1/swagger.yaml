@@ -998,6 +998,113 @@ paths:
                     type: array
                     items:
                       "$ref": "#/components/schemas/season"
+  "/api/session":
+    post:
+      summary: exchange an email and password for an API token
+      tags:
+      - Sessions
+      parameters: []
+      responses:
+        '201':
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      token:
+                        type: string
+                      user:
+                        type: object
+                        properties:
+                          id:
+                            type: integer
+                          name:
+                            type: string
+                          email:
+                            type: string
+                          locale:
+                            type: string
+        '401':
+          description: Wrong email or password
+        '403':
+          description: The account cannot sign in yet
+        '429':
+          description: Too many attempts
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                user:
+                  type: object
+                  properties:
+                    email:
+                      type: string
+                    password:
+                      type: string
+                    device:
+                      type: string
+                    platform:
+                      type: string
+                    os_version:
+                      type: string
+                    app_version:
+                      type: string
+                  required:
+                  - email
+                  - password
+              required:
+              - user
+    get:
+      summary: who the token belongs to
+      tags:
+      - Sessions
+      description: This is what the app calls on a cold start, to find out whether
+        the stored token is still good and who it belongs to.
+      parameters:
+      - name: Authorization
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The token is live
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      user:
+                        type: object
+                        properties:
+                          id:
+                            type: integer
+                          name:
+                            type: string
+                          email:
+                            type: string
+                          locale:
+                            type: string
+        '401':
+          description: The token is gone
+    delete:
+      summary: revoke the token the request carries
+      tags:
+      - Sessions
+      description: 'Send the token to revoke as `Authorization: Bearer <token>`. Answers
+        204 whether or not the token is still valid.'
+      responses:
+        '204':
+          description: Signed out
   "/api/teams/{id}/matches":
     parameters:
     - name: id

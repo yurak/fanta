@@ -10,10 +10,26 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_23_200000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_31_150000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
+
+  create_table "api_tokens", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "digest", null: false
+    t.string "name"
+    t.string "platform"
+    t.string "os_version"
+    t.string "app_version"
+    t.datetime "last_used_at"
+    t.datetime "expires_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["digest"], name: "index_api_tokens_on_digest", unique: true
+    t.index ["expires_at"], name: "index_api_tokens_on_expires_at"
+    t.index ["user_id"], name: "index_api_tokens_on_user_id"
+  end
 
   create_table "article_tags", force: :cascade do |t|
     t.string "name", default: "", null: false
@@ -793,6 +809,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_200000) do
     t.index ["user_id"], name: "index_wishlists_on_user_id"
   end
 
+  add_foreign_key "api_tokens", "users"
   add_foreign_key "auction_bids", "auction_rounds"
   add_foreign_key "auction_bids", "teams"
   add_foreign_key "auction_rounds", "auctions"

@@ -21,8 +21,14 @@ RSpec.describe 'Api::Players stats export' do
         get stats_export_api_players_path
       end
 
+      # This used to expect a redirect, which came from Warden's failure app. /api answers for
+      # itself now, so an unauthenticated call is a 401 a JSON client can actually read.
       it 'does not build the export' do
-        expect(response).to redirect_to('/users/sign_in')
+        expect(response).to have_http_status(:unauthorized)
+      end
+
+      it 'sends no CSV' do
+        expect(response.media_type).not_to eq('text/csv')
       end
     end
 
