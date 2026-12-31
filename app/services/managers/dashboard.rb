@@ -13,6 +13,7 @@ module Managers
     )
 
     STATE_PRIORITY = { open: 0, in_play: 1, postponed: 1, upcoming: 2, finished: 3 }.freeze
+    SORTS_LAST = Time.utc(9999).freeze
     RUNNING_AUCTION_STATES = %i[sales bids live].freeze
 
     def initialize(user)
@@ -68,7 +69,7 @@ module Managers
     def sort_key(row)
       due = actionable_deadlines(row).min
 
-      [tier(row), due ? 0 : 1, due || nearest_deadline(row) || Time.zone.at(0), row.league.id]
+      [tier(row), due ? 0 : 1, due || nearest_deadline(row) || SORTS_LAST, row.league.id]
     end
 
     def tier(row)

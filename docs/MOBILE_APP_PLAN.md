@@ -8,15 +8,190 @@
 > **Decision (2026-08-01): build a native Flutter app.** A PWA over the existing React SPA was
 > weighed as the cheaper read-only path and rejected — see B0.
 >
-> **Nothing here is implemented yet.** All file references below describe the *current* state.
-> Verify them before acting — this document ages, the code moves.
+> **Status, re-verified 2026-12-31.** Part B is largely built and Part A has not been started.
+> The app lives in a separate private repository, `BohdanChaban/mantra-flutter-app`, 24 commits
+> deep: every read-only screen of B3 exists except the login, and the models are generated from
+> `openapi/swagger.yaml` into `packages/mantra_api` as B2 asks. What is missing is sign-in and
+> everything downstream of it. Two decisions since this was written change Part A — see
+> **Decisions taken since** below. Everything else here describes the state in July; verify file
+> references before acting, this document ages and the code moves.
+
+## Decisions taken since
+
+**2026-12-28 — the read API stays public.** New `/api/*` read endpoints ship with
+`skip_before_action :authenticate_user!`, like every other read endpoint the app uses. A3 below
+proposes closing them; that is deferred, not cancelled. The reason is that the app attaches no
+token at all, so gating an endpoint means the screen built on it cannot ship — and the web has no
+ownership check either (any signed-in user reads any team, any tour), so the wall this removes is
+registration, not privacy. What to close is decided after the app can sign in. The in-game
+secrecy gates are a separate thing and stay: anything a manager must not see before a deadline is
+withheld on `Tour#deadlined?`, as `Tours::MatchRows`, `Tours::LineupRows` and `Teams::MatchRows`
+already do.
+
+**2026-12-31 — a bearer token of our own, and the web auth path is not touched at all.**
+`devise-jwt` is not installed and the Devise session is not borrowed either. Two earlier drafts of
+this section proposed each in turn; both are superseded.
+
+*The principle.* The web and the app share no authentication path, so "no impact on the web" is
+something the diff shows rather than something this document argues. No Devise setting changes —
+in particular `config.navigational_formats` stays at its default and the whole `*/*` problem
+below disappears on its own, because a failed `/api/*` authentication never reaches Warden's
+failure app once the API renders its own 401.
+
+*Why the earlier drafts were wrong.* Signing in through `/users/sign_in` meant a cookie jar in
+Dio, a CSRF token handed out before the POST, a hard two-week lifetime (`config.remember_for` and
+the session store's `expire_after` are both `2.weeks`, `extend_remember_period` off), and a
+Devise config change whose blast radius covers the browser. It also bought a login that only
+unlocks reading — and reading is public, so it bought nothing a user would notice.
+
+### A6. What the app actually signs in for
+
+The public read endpoints stay public. Sign-in exists for the endpoints that are already written,
+already behind `authenticate_user!`, and have no screen in the app yet:
+
+| endpoint | what it gives |
+|---|---|
+| `GET /api/dashboard` | my teams and their rounds — this is the app's home screen |
+| `GET`/`PUT /api/team_order` | the order of my teams |
+| `/api/wishlists`, `/api/wishlist_players` | the wishlist |
+| `/api/leagues/:id/auctions/:id/drops` | auction drops |
+| `/api/players/stats_export` | CSV — keep it out of the app, as risk 4 below already says |
+
+Then phase 2: setting a lineup. Its server side is already proven by the MCP work — reuse
+`Lineups::Validator`, `Lineups::Saver` with its `FOR UPDATE` on the tour row, and the
+check → code → save handshake. `/api/lineups` wires those up; it does not write its own.
+
+### A7. The token
+
+Reuse the mechanism this repository already ships for MCP (`User.for_mcp_token`,
+`regenerate_mcp_token!`, `revoke_mcp_token!` in `app/models/user.rb:43-62`): a random token,
+stored only as a SHA-256 digest, carried in `Authorization: Bearer`. No gem, no cookie jar, no
+CSRF on sign-in, no forced re-login every fortnight.
+
+Generalise it from a column to a table, because MCP's single `users.mcp_token_digest` is
+admin-gated and holds exactly one token:
+
+```
+api_tokens: user_id, digest (unique), name, last_used_at, expires_at
+```
+
+One row per device. The phone and the tablet are independent, one can be signed out without the
+other, settings can list them, and `last_used_at` gives a sliding expiry. A second digest column
+on `users` is half a day cheaper and hits a wall on the second device.
+
+Lifetime: no hard expiry, slide on `last_used_at`, expire after 90 days unused. **A password
+change must revoke every token** — otherwise "I changed my password" does not evict a stolen
+phone.
+
+### A8. The sign-in endpoint, isolated by construction
+
+`Api::SessionsController < ActionController::API`, the way `McpController` already is. Not
+`ActionController::Base`: that class is what brings the session, the cookies, the CSRF filter and
+the Warden failure app, and none of them should be anywhere near this.
+
+```
+POST   /api/session   { email, password }  → { token, user }
+DELETE /api/session    Bearer              → revokes that one token
+```
+
+Check with Devise's own primitives but not its controllers: `valid_password?`, then
+`active_for_authentication?` — `:confirmable` is on, so an unconfirmed account gets its own clear
+answer rather than "wrong password". An unknown email and a wrong password must return the **same**
+401 body, or the endpoint is a user-enumeration oracle. Registration and password reset stay on
+the web behind a deep link; `:confirmable` needs the mailbox anyway.
+
+### A9. Accepting the token on `/api`
+
+`Api::ApplicationController` stays on `ActionController::Base` — the React SPA calls these same
+endpoints with its cookie and must keep working. Only the filter changes:
+
+```ruby
+before_action :authenticate_api_user!
+
+def current_user
+  bearer_user || super
+end
+
+def authenticate_api_user!
+  return if current_user
+
+  render json: { errors: [{ key: 'unauthorized', message: ... }] }, status: :unauthorized
+end
+```
+
+Rendering the 401 here is the whole isolation guarantee: Warden's failure app is never reached,
+so `navigational_formats` has no say over `/api/*` and needs no edit.
+
+Two details that are easy to get wrong:
+
+- **CSRF.** `ActionController::Base` under `load_defaults 8.1` demands a token on every non-GET,
+  which is a 422 for `team_order#update`, `wishlists#update`, `wishlist_players` and
+  `auction_drops#update` from the app. Skip forgery protection **only when a bearer token actually
+  authenticated a user**, and in that request ignore the cookie session entirely. Skipping it
+  whenever an `Authorization` header is merely present is a CSRF bypass: a forged bearer plus the
+  victim's cookie would authenticate through the session with the check switched off.
+- **Order.** `bearer_user` before `super`, never the other way round, so a request carrying a
+  token can never pick up a stray session.
+
+### A10. What this adds that was not there before
+
+An open sign-in endpoint with no throttling is a brute-force target we create ourselves.
+`rack-attack` is **not** in the Gemfile. One gem, one initializer: throttle `POST /api/session` by
+IP and, separately, by email.
+
+### The `*/*` finding, kept for the record
+
+Measured against staging on 2026-12-31, before the design above made it moot:
+
+| request | result |
+|---|---|
+| `GET /api/dashboard`, `Accept: */*`, not signed in | `302` → `/users/sign_in` |
+| `GET /api/dashboard`, `Accept: application/json` | `401` + JSON |
+| `POST /users/sign_in`, JSON, no CSRF token | `302` → `/` in 7 ms |
+
+`config.navigational_formats` is the list of request formats Devise answers with a redirect rather
+than a 401. It is commented out at `config/initializers/devise.rb:266` and therefore at the gem's
+default, which in Devise 4.9.4 is `["*/*", :html, :turbo_stream]`
+(`devise-4.9.4/lib/devise.rb:222`). `Accept: */*` resolves to `request.format.ref == "*/*"` — the
+string, measured, not `:html` — so it matches and the client gets a login page. The third row is
+CSRF: `ActionController::InvalidAuthenticityToken` is rescued at `ApplicationController:8` into
+`session_expired`, which redirects to root; the 7 ms is a request that never reached the database.
+
+Should this ever need fixing for its own sake, the value is `[:html, :turbo_stream]`. **`[]` is not
+the shortcut** — it would stop the web redirecting a logged-out visitor to `/users/sign_in`. And
+**`[:html]` is not it either**: the commented line at 266 predates Devise 4.9, so copying it drops
+`:turbo_stream` and Turbo Stream requests start getting 401s. turbo-rails 2.0.23 is in the bundle.
+A request-format-scoped custom `failure_app` remains the option if the body must differ per
+format. None of this is needed for the app.
+
+It changes nothing for a browser navigation, which sends a real `Accept: text/html,...`. What does
+change: anything sending `Accept: */*` to a protected page — curl, uptime checks, a bare jQuery
+`$.ajax` — gets 401 where it used to get the login page's HTML. That is the intended direction, but
+any legacy script reading that response as HTML should be checked.
+
+The second is CSRF: `ActionController::InvalidAuthenticityToken` is rescued in
+`ApplicationController:8` into `session_expired`, which redirects to root — that is the 7 ms, the
+request never reaches the database. A JSON sign-in therefore needs either a token handed out
+first or a session endpoint that does not take part in CSRF. Prefer the second and keep it
+sessionless and cookieless on the way in, the way `McpController` does.
+
+Consequences to carry into the app: it needs a cookie jar with persistent storage (`pubspec.yaml`
+today has neither `dio_cookie_manager` nor `flutter_secure_storage`), and sign-in lasts **two
+weeks** — `config.remember_for` and the session store's `expire_after` are both `2.weeks`, with
+`extend_remember_period` off, so the password is asked for again a fortnight after each login.
+That is the trade for skipping A1's sliding re-issue (risk 1 below); it is acceptable for a
+browsing app and is the thing to revisit if the app ever sets a lineup.
 
 ## Goal
 
 Two linked pieces of work:
 
-1. **Token authentication** for the Rails API, so a mobile client can authenticate without session cookies.
+1. **Authentication** for the Rails API, so a mobile client can sign in. A1-A4 below are the
+   original `devise-jwt` design; since 2026-12-31 the chosen path is a bearer token of our own,
+   on the pattern already shipped for MCP — see A6-A10 under *Decisions taken since*. A1-A4 are
+   kept for the parts that still apply, chiefly A4's versioning and A5's specs.
 2. **Flutter app v1** — a read-only companion app built on the endpoints that already exist.
+   Largely built; see Part B.
 
 ---
 
@@ -100,7 +275,7 @@ arrive as `filter[club_id][]=1&filter[position][]=Dc`, ordering as `order[field]
 
 ## Part A — Token authentication (Rails)
 
-### A1. Install `devise-jwt`
+### A1. Install `devise-jwt` — DEFERRED (2026-12-31, see *Decisions taken since*)
 
 Chosen over a hand-rolled token table so Devise stays the single source of truth for passwords.
 
@@ -172,7 +347,7 @@ endpoint.
 Registration and password reset: v1 deep-links to the website. Both flows already exist for web
 with mailers and confirmation; duplicating them in the app is a lot of work for little gain.
 
-### A3. Close the API — merge with the lockdown work
+### A3. Close the API — merge with the lockdown work — DEFERRED (2026-12-28, see *Decisions taken since*)
 
 **This stage and the API lockdown are the same edit to the same controller. Do them together.**
 Wiring JWT after closing the API means rebuilding the auth layer twice.
@@ -231,7 +406,12 @@ to automate than a cookie, so this gets more relevant once Part A ships. The rea
 per-user/IP rate limiting on `/api/*` (`rack-attack`) with a stricter cap on `stats_export`. Not
 scoped here; raise it with the product owner separately.
 
-### A4. Freeze the contract before the app ships
+### A4. Freeze the contract before the app ships — NOT DONE
+
+`swagger/v1/swagger.yaml` exists and the Flutter client is generated from a copy of it, but
+`config/routes.rb` has no `v1` namespace: every endpoint is still served at unversioned `/api/*`.
+This matters at store release, not before — once a build is in a store the contract it was
+compiled against cannot be withdrawn.
 
 Once the app is in the stores, old versions live on phones for months and a serialiser change
 breaks them. While there is still only one consumer:
@@ -289,6 +469,22 @@ calls, so closing the API turns them all red. Add `login_user` (already defined 
 
 ## Part B — Flutter app v1
 
+**Built, as of 2026-12-31** — in `BohdanChaban/mantra-flutter-app`, package `mantra_flutter_app`,
+branch `master`. B1 and B2 are done bar the auth interceptor: Dart + Flutter with `dio`,
+`go_router`, `flutter_riverpod` and `built_value`, and the client generated from
+`openapi/swagger.yaml` into `packages/mantra_api` by `tool/generate_api.sh` rather than written by
+hand. Of B3, every screen but the login exists — players with filters, the player card, leagues
+with their table and squads, the team page and its four tabs, the round players list, the tour
+page in both modes, the match page, divisions, the managers' leaderboard and the league auction
+pages — plus a light/dark theme the reader can pin and a language switcher. There are no images:
+club crests are drawn as tiles from the club's own colours and initials, which settles most of
+Part C by construction.
+
+**Not built:** the login screen, the `Authorization`/cookie half of B2, push notifications (named
+in B0 as the reason to go native at all; `pubspec.yaml` carries no dependency for them), and B5.
+The API base URL defaults to staging and a production build must pass
+`--dart-define=MANTRA_API_BASE_URL=https://mantrafootball.org`.
+
 ### B0. Why native (decision 2026-08-01)
 
 Two cheaper paths were weighed and rejected:
@@ -328,7 +524,7 @@ and production.
 
 ### B3. Screens — exactly the pages that already have an API
 
-1. **Login**
+1. **Login** — the only one still missing, and the only one that waits on Part A
 2. **Players** — list with filters (tournament, club, position, league, price, score, minutes,
    teams count), sorting, pagination → `/api/v1/players`
 3. **Player card** + per-season stats → `/api/v1/players/:id`, `/api/v1/players/:id/stats`
@@ -366,6 +562,15 @@ licensed, and the imagery this app would carry is neither.
 ---
 
 ## Part C — image rights, before anything reaches a store
+
+**Settled in the app, 2026-12-31.** The first option below was taken, and taken on the client
+rather than in the serializers: the app ships no imagery at all — no player photos, no kits, no
+club crests. A club is drawn as a tile from its own colours and initials (`lib/widgets/club_tile.dart`),
+team logos being the one exception. So the serializers were never varied by client, and the
+question that remains is only the third one under *What to decide before Part B*: whether the 27
+competition logos committed under `app/assets/images/tournaments/` stay in the repo — they do not
+reach the app, so this is now a web-side question with no deadline. The "unofficial, not
+affiliated" notice is still worth adding before a store listing.
 
 **Not legal advice.** This section states what the app would ship and how the stores handle
 complaints, so the question can be put to a lawyer with the facts already gathered. Audited
@@ -451,12 +656,28 @@ this goes. It addresses confusion about origin; it does not cure copying.
 
 ## Sequencing
 
-- **A1 → A2 → A3** are blockers for everything else.
-- **A3 must be done together with the API lockdown**, not after it.
-- Part B can start in parallel once A2 is done — there is something to log in against.
-- **Part C is decided before Part B is built, not before release.** It lands in the serializers, so
-  deciding late means reworking what the app already renders — and discovering it at submission
-  means reworking it under a deadline.
+Rewritten 2026-12-31. Part B was built first and without auth, which the original order did not
+foresee; what is left runs in this order.
+
+1. The `api_tokens` table and its model (A7), with `rack-attack` and its throttles (A10).
+2. `Api::SessionsController` on `ActionController::API` (A8), and the filter swap plus the CSRF
+   condition in `Api::ApplicationController` (A9). Specs must cover a bearer request, a cookie
+   request, both absent, and a non-GET with a bearer but no CSRF token.
+3. The login screen in the app, the token in `flutter_secure_storage`, the Dio interceptor and the
+   401 handler that routes back to login.
+4. The dashboard screen — the first thing signing in is good for.
+5. A4's `/api/v1` namespace — before a store build, not before the login works.
+6. B5 and the store accounts.
+
+Deferred, each with its own trigger: A3 once there is a signed-in app whose screens would survive
+the gate; `/api/lineups` on the MCP services when the app should write; push notifications
+whenever retention becomes the point rather than browsing. `devise-jwt` is not deferred, it is
+dropped.
+
+The original ordering, kept because it still describes the token path: **A1 → A2 → A3** block
+everything, **A3 goes together with the API lockdown** rather than after it, Part B can start once
+A2 gives it something to log in against, and **Part C is decided before Part B is built** because
+it lands in the serializers.
 
 ## Risks
 

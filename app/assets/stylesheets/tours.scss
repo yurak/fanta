@@ -647,11 +647,15 @@
       }
 
       .round-match-score {
+        display: flex;
+        align-items: baseline;
+        justify-content: center;
+        column-gap: 6px;
         font-family: 'Nunito ExtraBold';
+        white-space: nowrap;
 
         .round-match-scores-count {
           font-family: 'Nunito Regular';
-          display: inline-block;
           font-size: 21px;
           line-height: 24px;
           color: #847577;

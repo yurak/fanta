@@ -25,9 +25,24 @@
 2. **Viewport Migration** (mobile-first)
    8 stages, not started. Scope: legacy haml on the `application` layout (React pages are already device-width).
 
-3. **Token auth + Flutter app v1** — see [MOBILE_APP_PLAN.md](MOBILE_APP_PLAN.md)
-   Not started. `devise-jwt` + closing the anonymous `/api` (the two are one edit), then a read-only
-   companion app on the endpoints that already exist. Closing the API puts `/players` behind login.
+3. **Sign-in + Flutter app v1** — see [MOBILE_APP_PLAN.md](MOBILE_APP_PLAN.md)
+   The app is largely built and lives in its own private repository,
+   `BohdanChaban/mantra-flutter-app`: every read-only screen the plan asks for except the login,
+   with the Dart client generated from the OpenAPI spec and no imagery at all (clubs are drawn as
+   tiles from their colours and initials, which settles the plan's Part C).
+
+   Two decisions have since narrowed what is left. The anonymous `/api` **stays open** for now
+   (2026-12-28) — gating an endpoint would ground the screen built on it, and the web has no
+   ownership check either, so the wall it removes is registration, not privacy. And sign-in uses
+   **a bearer token of our own** (2026-12-31), on the pattern already shipped for MCP: a random
+   token kept as a SHA-256 digest, an `api_tokens` row per device, and an
+   `Api::SessionsController` on `ActionController::API` so that no session, cookie, CSRF filter or
+   Warden failure app is anywhere near it. Neither `devise-jwt` nor the Devise session is used, and
+   no Devise setting changes — which is what makes "no effect on the web" visible in the diff.
+   Login is not for reading, which stays public; it is for `dashboard`, `team_order`, the wishlist
+   and auction drops, and later for setting a lineup through the services the MCP work already
+   proved. Brings one new exposure: `rack-attack` is not in the Gemfile and an open sign-in
+   endpoint needs throttling.
 
 4. **Dark theme** — see [DARK_THEME_PLAN.md](DARK_THEME_PLAN.md)
    Phase 1 done (2026-10-09): `_theme.scss` carries 26 role-named tokens at `:root` plus a
