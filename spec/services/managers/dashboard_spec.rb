@@ -114,6 +114,29 @@ RSpec.describe Managers::Dashboard do
       end
     end
 
+    # A round is given its deadline when the admin opens it, so an inactive tour often has none at
+    # all. Undated is not "due first": it sorts behind every inactive tour whose date is known.
+    context 'with two leagues whose tours have not opened' do
+      let(:dated) { create(:active_league) }
+      let(:undated) { create(:active_league) }
+
+      before do
+        create(:team, user: user, league: dated)
+        create(:team, user: user, league: undated)
+
+        create(:tour, league: dated,
+                      tournament_round: create(:tournament_round, tournament: dated.tournament,
+                                                                  deadline: 9.days.from_now))
+        create(:tour, league: undated,
+                      tournament_round: create(:tournament_round, tournament: undated.tournament,
+                                                                  deadline: nil))
+      end
+
+      it 'puts the tour with no deadline after the one that has one' do
+        expect(rows.map(&:league)).to eq([league, later_league, dated, undated, undated_league])
+      end
+    end
+
     context 'with a league whose tour is played out' do
       let(:played_out) { create(:active_league) }
 
