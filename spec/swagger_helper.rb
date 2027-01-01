@@ -83,6 +83,23 @@ RSpec.configure do |config|
             },
             required: %w[id level]
           },
+          error_unauthorized: {
+            type: :object,
+            properties: {
+              errors: {
+                type: :array,
+                items: {
+                  type: :object,
+                  properties: {
+                    key: { type: :string, example: 'unauthorized' },
+                    message: { type: :string, example: 'Sign in to continue' }
+                  },
+                  required: %w[key message]
+                }
+              }
+            },
+            required: %w[errors]
+          },
           error_not_found: {
             type: :object,
             properties: {

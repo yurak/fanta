@@ -1,7 +1,5 @@
 module Api
   class PlayerBidsController < Api::ApplicationController
-    skip_before_action :authenticate_user!, only: %i[show]
-
     respond_to :json
 
     helper_method :player_bid

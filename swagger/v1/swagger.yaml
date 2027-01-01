@@ -218,6 +218,12 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/error_not_found"
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error_unauthorized"
   "/api/leagues/{league_id}/auctions":
     parameters:
     - name: league_id
@@ -253,6 +259,12 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/error_not_found"
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error_unauthorized"
   "/api/dashboard":
     get:
       summary: 'the signed-in manager board: one row per active league'
@@ -618,6 +630,12 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/error_not_found"
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error_unauthorized"
   "/api/players":
     get:
       summary: list players
@@ -1734,6 +1752,25 @@ components:
       required:
       - id
       - level
+    error_unauthorized:
+      type: object
+      properties:
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              key:
+                type: string
+                example: unauthorized
+              message:
+                type: string
+                example: Sign in to continue
+            required:
+            - key
+            - message
+      required:
+      - errors
     error_not_found:
       type: object
       properties:

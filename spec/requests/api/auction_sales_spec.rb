@@ -18,6 +18,7 @@ RSpec.describe 'Api::AuctionSales' do
         let(:auction_id) { auction.id }
 
         before do
+          sign_in create(:user)
           create(:team, :with_result, league: league) # a league team that dropped nobody
           drop(team_a, 30, :outgoing)
           drop(team_a, 10, :outgoing)
@@ -50,7 +51,19 @@ RSpec.describe 'Api::AuctionSales' do
         let(:league_id) { league.id }
         let(:auction_id) { create(:auction, league: create(:league)).id }
 
+        before { sign_in create(:user) }
+
         schema '$ref' => '#/components/schemas/error_not_found'
+
+        run_test!
+      end
+
+      response 401, 'Not signed in' do
+        let(:league) { create(:league) }
+        let(:league_id) { league.id }
+        let(:auction_id) { create(:auction, league: league).id }
+
+        schema '$ref' => '#/components/schemas/error_unauthorized'
 
         run_test!
       end

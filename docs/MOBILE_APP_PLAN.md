@@ -449,10 +449,38 @@ endpoint.
 Registration and password reset: v1 deep-links to the website. Both flows already exist for web
 with mailers and confirmation; duplicating them in the app is a lot of work for little gain.
 
-### A3. Close the API — merge with the lockdown work — DEFERRED (2026-12-28, see *Decisions taken since*)
+### A3. Close the API — PARTIALLY DONE (2027-01-01), the rest held
+
+Step 1 below is done (in `api-token-auth`, by overriding `authenticate_user!` rather than renaming
+it — 18 controllers carry `skip_before_action :authenticate_user!` and renaming the filter would
+have touched every one). `devise-jwt` is dropped; the bearer path is `ApiToken`.
+
+**Closed on 2027-01-01**, on the product owner's call, picking from the full list below:
+
+| Controller | Why |
+| --- | --- |
+| `api/auctions#index` | the web's `auctions` is behind a login |
+| `api/auction_purchases#index` | same page |
+| `api/auction_sales#index` | same page |
+| `api/player_bids#show` | the web's `player_bids` is behind a login |
+
+The app reads the three auction endpoints, so those screens now need an account. They answer with
+`RequestFailure` (`mantra-flutter-app`), which turns a 401 into "Sign in to see this page" and a
+way in, rather than printing a `DioException` at the reader.
+
+**Held, deliberately, on the same call:** leagues, results, teams, transfers, tours, matches,
+tournaments, divisions, round_players, players#show/stats, seasons. They stay open until there is
+a reason to move them, and moving them is what would force a hard gate at app start — without
+them the app has nothing to show a signed-out reader but players and the leaderboard.
+
+**Do not close `api/wishlists#show` or the web's `wishlists#show` without reading this.** The skip
+is not an oversight: `wishlists.shared` is a real boolean with a toggle in the React client, and
+`Wishlist#readable_by?` is `shared? || owned_by?`. The public `show` is what makes a shared
+wishlist link open for a logged-out visitor; a wishlist that is not shared is already refused. The
+endpoint leaks nothing its owner did not publish, and closing it kills the feature. It was raised
+as a candidate on 2027-01-01 and held for exactly this reason.
 
 **This stage and the API lockdown are the same edit to the same controller. Do them together.**
-Wiring JWT after closing the API means rebuilding the auth layer twice.
 
 `devise-jwt` registers a warden strategy for the `user` scope, so `current_user` resolves from
 either the session cookie (web SPA) or an `Authorization: Bearer` header (app). That means one
@@ -783,8 +811,8 @@ foresee; what is left runs in this order.
 5. A4's `/api/v1` namespace — before a store build, not before the login works.
 6. B5 and the store accounts.
 
-Deferred, each with its own trigger: A3 once there is a signed-in app whose screens would survive
-the gate; `/api/lineups` on the MCP services when the app should write; push notifications
+Deferred, each with its own trigger: the REST of A3 (its auction and player-bid rows were closed
+on 2027-01-01) once there is a signed-in app whose screens would survive the gate; `/api/lineups` on the MCP services when the app should write; push notifications
 whenever retention becomes the point rather than browsing. `devise-jwt` is not deferred, it is
 dropped.
 

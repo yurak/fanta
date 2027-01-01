@@ -12,9 +12,10 @@ RSpec.describe 'Api::Auctions' do
         let(:league) { create(:league) }
         let(:league_id) { league.id }
 
-        # No sign_in: the page it feeds is behind a login on the web, but the
-        # phone app has no sign-in yet and reads it as a guest.
-        before { create(:auction, league: league, status: :sales, number: 2, deadline: 3.days.from_now) }
+        before do
+          sign_in create(:user)
+          create(:auction, league: league, status: :sales, number: 2, deadline: 3.days.from_now)
+        end
 
         schema type: :object,
                properties: {
@@ -46,7 +47,17 @@ RSpec.describe 'Api::Auctions' do
       response 404, 'League not found' do
         let(:league_id) { 'invalid' }
 
+        before { sign_in create(:user) }
+
         schema '$ref' => '#/components/schemas/error_not_found'
+
+        run_test!
+      end
+
+      response 401, 'Not signed in' do
+        let(:league_id) { create(:league).id }
+
+        schema '$ref' => '#/components/schemas/error_unauthorized'
 
         run_test!
       end

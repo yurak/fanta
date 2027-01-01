@@ -17,8 +17,8 @@ RSpec.describe 'Api::AuctionPurchases' do
         let(:league_id) { league.id }
         let(:auction_id) { auction.id }
 
-        # No sign_in: read-only, and the phone app has no sign-in yet.
         before do
+          sign_in create(:user)
           create(:team, :with_result, league: league) # a league team that bought nobody
           buy(team_a, 30, :incoming)
           buy(team_a, 10, :incoming)

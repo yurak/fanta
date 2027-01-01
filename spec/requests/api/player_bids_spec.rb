@@ -17,6 +17,8 @@ RSpec.describe 'Player Bids' do
         end
         let!(:id) { player_bid.id }
 
+        before { sign_in create(:user) }
+
         schema type: :object,
                properties: {
                  data: { '$ref' => '#/components/schemas/player_bid' }
@@ -38,6 +40,8 @@ RSpec.describe 'Player Bids' do
         let!(:player_bid) { create(:player_bid, status: :success) }
         let!(:id) { player_bid.id }
 
+        before { sign_in create(:user) }
+
         schema '$ref' => '#/components/schemas/error_not_found'
 
         run_test!
@@ -46,7 +50,17 @@ RSpec.describe 'Player Bids' do
       response 404, 'Not found' do
         let!(:id) { 'invalid' }
 
+        before { sign_in create(:user) }
+
         schema '$ref' => '#/components/schemas/error_not_found'
+
+        run_test!
+      end
+
+      response 401, 'Not signed in' do
+        let!(:id) { create(:player_bid).id }
+
+        schema '$ref' => '#/components/schemas/error_unauthorized'
 
         run_test!
       end

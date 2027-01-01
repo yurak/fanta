@@ -4,8 +4,6 @@ module Api
 
     DROPPING_WINDOW = 5.days
 
-    skip_before_action :authenticate_user!, only: %i[index]
-
     def index
       return not_found unless league
 
