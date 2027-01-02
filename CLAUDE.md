@@ -125,6 +125,19 @@ append it to this list so future sessions don't rediscover it. Keep entries shor
 - A live `TournamentMatch`/`NationalMatch` must be driven to `finished` by CONTINUED live polling, so
   `LiveInjector#within_window?` returns true for any `live?` match regardless of kickoff — gating live
   polling on the kickoff window alone leaves a match stuck `live` forever if a pass misses full time.
+- FotMob sometimes serves a FINISHED match whose `Top stats` carry no `Minutes played` — ratings,
+  goals and substitution events are all there, the one field is missing — and that alone strands the
+  match on `live` forever. `match_writable?` is `match_live? || players_data_ready?`, and once the
+  source says finished the first disjunct is false while the second, off `live`, demands a positive
+  `played_minutes`; `FotmobPlayersData` reads that from `Top stats` only. So nothing is written: not
+  the status, not the final ratings, and the round players keep the provisional live figures
+  (`played_minutes` 0, cleansheet deferred) indefinitely. `tours:auto_inject` hits the same gate, and
+  `Scores::ScrapeAlert` stays quiet because data DID arrive — the fetch is healthy, the payload is
+  short. Wycombe 0-2 Leicester (match 25460, round 2894) sat like this for hours on 2027-01-01 while
+  its eleven sibling fixtures, whose pages carried the field, closed normally. Recovering the minutes
+  from the substitution events is possible (SofaScore's `played_minutes_for` already does exactly
+  that); forcing the status by hand is not free — minutes stay 0, so every defender and keeper of the
+  side that conceded nothing loses the cleansheet, which needs 60'.
 - Manage edit forms submit EVERY field, so an empty text input saves `''` (not `nil`) over a previously
   nil column — and `a || b` / `a ?? b` fallbacks then render the blank. Normalize such columns in the
   model (`normalizes :short_name, with: ->(v) { v.strip.presence }`) rather than patching call sites.

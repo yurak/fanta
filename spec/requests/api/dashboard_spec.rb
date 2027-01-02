@@ -3,9 +3,10 @@ require 'swagger_helper'
 RSpec.describe 'Api::Dashboard' do
   dashboard_match_schema = {
     type: :object, nullable: true,
-    properties: { opponent: { type: :object, nullable: true,
-                              properties: { name: { type: :string }, code: { type: :string },
-                                            logo: { type: :string } } },
+    properties: { id: { type: :integer, nullable: true },
+                  opponent: { type: :object, nullable: true,
+                              properties: { id: { type: :integer }, name: { type: :string },
+                                            code: { type: :string }, logo: { type: :string } } },
                   my_score: { type: :number, nullable: true },
                   my_goals: { type: :integer, nullable: true },
                   my_played: { type: :integer, nullable: true },
@@ -170,6 +171,20 @@ RSpec.describe 'Api::Dashboard' do
             expect(first_tour['match']['path']).to eq("/matches/#{Match.last.id}")
           end
 
+          # The app builds its own routes and cannot use `path`, which is the web's. Without
+          # these two ids the card is the one place in the app where a fixture leads nowhere.
+          it 'carries the id the app needs to reach the match' do
+            get '/api/dashboard'
+
+            expect(first_tour['match']).to include('id' => Match.last.id)
+          end
+
+          it 'carries the id the app needs to reach the opponent' do
+            get '/api/dashboard'
+
+            expect(first_tour['match']['opponent']).to include('id' => rival.id)
+          end
+
           # Mantra rounds are played as fixtures, so nobody is ranked and the card draws goals
           # rather than a place.
           it 'leaves the place empty' do
@@ -250,7 +265,7 @@ RSpec.describe 'Api::Dashboard' do
             get '/api/dashboard'
 
             expect(first_tour['match']).to include('position' => 3, 'my_score' => 76.2, 'opponent' => nil,
-                                                   'path' => nil)
+                                                   'id' => nil, 'path' => nil)
           end
         end
 

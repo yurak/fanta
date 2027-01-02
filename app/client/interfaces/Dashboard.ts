@@ -54,7 +54,8 @@ export interface IDashboardAuction {
 // page to open. Goals are a mantra idea and travel with the opponent; `position` is the opposite,
 // and is null for a mantra lineup — only a fanta round ranks every manager against every other.
 export interface IDashboardMatch {
-  opponent: { name: string, code: string, logo: string } | null,
+  id: number | null,
+  opponent: { id: number, name: string, code: string, logo: string } | null,
   my_score: number | null,
   my_goals: number | null,
   opponent_score: number | null,

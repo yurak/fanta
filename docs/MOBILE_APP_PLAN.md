@@ -470,8 +470,20 @@ way in, rather than printing a `DioException` at the reader.
 
 **Held, deliberately, on the same call:** leagues, results, teams, transfers, tours, matches,
 tournaments, divisions, round_players, players#show/stats, seasons. They stay open until there is
-a reason to move them, and moving them is what would force a hard gate at app start — without
-them the app has nothing to show a signed-out reader but players and the leaderboard.
+a reason to move them.
+
+**The app gates at start anyway (2027-01-01, product call).** The two decisions are independent:
+the server still serves those reads to anyone, and the app simply refuses to show anything before
+a sign-in. `gateRedirect` in `lib/api/auth_controller.dart` is the whole rule, and the splash
+awaits `AuthController.ready()` so a returning reader never sees the login flash past. Two traps
+came out of it, both fixed rather than discovered later:
+
+* A 401 on a screen used to push the login over a reader the app still counted as signed in, and the
+  gate bounced them straight back to the same refusal. `RequestFailure` now ends the session
+  instead, which is what a dead token means.
+* `sessionEpochProvider` is bumped on sign-in and sign-out, and `apiProvider` watches it, so no
+  screen keeps data — or an error — from the previous session. The auth chain deliberately does
+  NOT watch it: a rebuilt `AuthController` would re-run its restore and blink the gate.
 
 **Do not close `api/wishlists#show` or the web's `wishlists#show` without reading this.** The skip
 is not an oversight: `wishlists.shared` is a real boolean with a toggle in the React client, and
@@ -807,7 +819,33 @@ foresee; what is left runs in this order.
    token the server refuses at cold start, but no interceptor yet catches a 401 arriving
    mid-session. Nothing the app reads today is behind the gate, so there is no path that produces
    one; it belongs with step 4, where the first authenticated screen is.
-4. The dashboard screen — the first thing signing in is good for.
+4. ~~The dashboard screen — the first thing signing in is good for.~~ **Done** (2027-01-01),
+   `mantra-flutter-app`: `lib/api/dashboard_repository.dart` and `lib/screens/dashboard_screen.dart`,
+   mirroring `app/client/pages/Dashboard/Dashboard.tsx` card for card. It is the app's LANDING
+   screen — the first branch of the shell, first entry in the burger menu, and what the splash
+   warms up — so `homePath` is `/dashboard`, not `/leagues`. 15 examples in `test/dashboard_test.dart`.
+
+   Two things came out of building it.
+
+   * **Deadlines needed the `timezone` package.** The payload's `meta.time_zone` is the manager's
+     own IANA zone, chosen at sign-up, and Dart's `DateTime` can only offer UTC or the phone's.
+     Rendering in the phone's would have repeated exactly the mistake the web page's own comment
+     warns against. An unknown zone name falls back to the phone's rather than taking the card down.
+   * **The blocks link by ID, not by the payload's `path`.** Those paths are the web's routes
+     (`/tours/:id`); the app nests the same pages under the league. The match block carries no id
+     of its own and so is the one thing on the card that does not lead anywhere.
+
+   The 401 handler this step inherited from step 3 is in: `lib/widgets/request_failure.dart`.
+   It does NOT push the login — it calls `signOut()` and lets the gate route, because pushing
+   `/login` over a reader the app still counted as signed in is a loop.
+
+   **And a gate that never wakes looks exactly like no gate at all.** The redirect read
+   `signedInUserProvider`, a derived Riverpod `Provider` that nothing WATCHES, so `ref.read` of it
+   handed back the value computed while the reader was still signed in: after a sign-out the
+   redirect re-ran, saw `signedIn: true`, and left him on the page he had just signed out of —
+   while `gateRedirect` returned `/login` for that exact path when asked directly. Read the
+   `StateNotifierProvider` itself in a redirect, never a derived provider with no listeners, and
+   assert on where the ROUTER ended up (`test/gate_test.dart`), not on what the rule returns.
 5. A4's `/api/v1` namespace — before a store build, not before the login works.
 6. B5 and the store accounts.
 

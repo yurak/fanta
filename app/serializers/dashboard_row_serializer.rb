@@ -54,6 +54,7 @@ class DashboardRowSerializer < ActiveModel::Serializer
     return nil unless entry.my_lineup || entry.match
 
     {
+      id: entry.match&.id,
       opponent: opponent_of(entry.opponent),
       my_score: score_of(entry.my_lineup), my_goals: goals_of(entry.my_lineup),
       my_played: entry.my_played,
@@ -67,7 +68,10 @@ class DashboardRowSerializer < ActiveModel::Serializer
   def opponent_of(team)
     return nil unless team
 
-    { name: team.human_name.presence || team.name, code: team.code.presence || team.name, logo: team.logo_path }
+    {
+      id: team.id, name: team.human_name.presence || team.name,
+      code: team.code.presence || team.name, logo: team.logo_path
+    }
   end
 
   def score_of(lineup)

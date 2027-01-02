@@ -331,10 +331,15 @@ paths:
                                 type: object
                                 nullable: true
                                 properties:
+                                  id:
+                                    type: integer
+                                    nullable: true
                                   opponent:
                                     type: object
                                     nullable: true
                                     properties:
+                                      id:
+                                        type: integer
                                       name:
                                         type: string
                                       code:
